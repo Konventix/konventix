@@ -49,6 +49,20 @@ const emit = defineEmits<{
 }>();
 
 /**
+ * #816: a game server, not the desk, sets this match live. Without a time,
+ * "start" times it for now and GameOps takes it from there (`StartMatch`), so
+ * the button says so and the row tells the desk to set a time instead.
+ */
+function timesOnStart(match: Match): boolean {
+    return (
+        match.runsOnServer &&
+        match.scheduledAt === null &&
+        (match.state === 'pending' || match.state === 'scheduled') &&
+        match.sides.filter((side) => side.entrantId !== null).length >= 2
+    );
+}
+
+/**
  * GameOps' badge (board design §8.4 point 3): a failure, an unresponsive
  * server or a match past its time with no server yet (C4), in the desk's
  * words, linking to the GameOps session (`sessionUrl`). `live` and no GameOps
@@ -232,6 +246,17 @@ function canResolve(match: Match): boolean {
                             v-if="match.serverPassword"
                             :password="match.serverPassword"
                         />
+                        <p
+                            v-if="timesOnStart(match)"
+                            class="text-xs text-text-muted"
+                            data-test="game-server-start-hint"
+                        >
+                            {{
+                                $t(
+                                    'Runs on a game server: set a time (or time the round). The server starts the match by itself.',
+                                )
+                            }}
+                        </p>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -283,9 +308,14 @@ function canResolve(match: Match): boolean {
                             "
                             size="sm"
                             variant="outline"
+                            data-test="match-start"
                             @click="emit('start', match)"
                         >
-                            {{ $t('Start') }}
+                            {{
+                                timesOnStart(match)
+                                    ? $t('Time it now')
+                                    : $t('Start')
+                            }}
                         </Button>
                         <Button
                             v-if="match.disputed && canResolve(match)"

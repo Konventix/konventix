@@ -30,9 +30,7 @@ use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
-use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
-use Konventix\Competition\Models\GameCatalogueEntry;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
@@ -46,7 +44,7 @@ use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Seeding\StageCompletion;
 use Konventix\Competition\Seeding\SwissRounds;
 use Konventix\Competition\Standings\GrandPrixAdvancement;
-use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Competition\Support\GameServerMatches;
 
 /**
  * The tournament desk's read side (design §9, D-CMP-21): one competition as
@@ -156,7 +154,7 @@ final class TournamentDesk
         // GameOps session (RUN-17): GameOps' session list, which opens the
         // match's session itself. By route name behind `Route::has()`, so
         // this module imports nothing of GameOps.
-        $runsServers = $this->runsGameServers($competition);
+        $runsServers = GameServerMatches::runOnServers($competition);
         $noServerBy = now()->subMinutes(self::NO_SERVER_GRACE_MINUTES);
         $hasSessionList = Route::has('admin.game-ops.sessions.index');
         $sessionLink = static fn (string $matchId): ?string => $hasSessionList
@@ -213,6 +211,7 @@ final class TournamentDesk
                     sessionState: $sessionState,
                     sessionUrl: $sessionState !== null && $sessionState !== 'live' ? $sessionLink($match->id) : null,
                     serverPassword: $mayRecordResults ? $server?->server_password : null,
+                    runsOnServer: $runsServers,
                     sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                         fn (MatchSlot $slot): DeskSideData => new DeskSideData(
                             position: $slot->position,
@@ -244,38 +243,6 @@ final class TournamentDesk
                 ->all(),
             serverResults: $this->serverResults($competition, $nameOf),
         );
-    }
-
-    /**
-     * Whether GameOps runs servers for this competition's matches: the module
-     * is on for the brand, and the discipline is announced to GameOps with a
-     * game and mode (`ScheduleMatch`) whose capabilities in Competition's
-     * catalogue say `automated` (D-GOP-28: `manual` gets no session; D-GOP-30:
-     * the capability is the only gate, the discipline's kind is a label). A
-     * match has no mode of its own, so the discipline's mode is the one asked.
-     */
-    private function runsGameServers(Competition $competition): bool
-    {
-        if (! app(ModuleGate::class)->isActiveForBrand('game-ops', (string) $competition->brand_id)) {
-            return false;
-        }
-
-        $discipline = Discipline::withoutBrandScope()
-            ->where('brand_id', $competition->brand_id)
-            ->whereKey($competition->discipline_id)
-            ->first();
-
-        if (! $discipline instanceof Discipline || $discipline->game_id === null || $discipline->game_mode === null) {
-            return false;
-        }
-
-        $entry = GameCatalogueEntry::withoutBrandScope()
-            ->where('brand_id', $competition->brand_id)
-            ->where('game_id', $discipline->game_id)
-            ->whereNull('retired_at')
-            ->first();
-
-        return $entry instanceof GameCatalogueEntry && $entry->capabilities($discipline->game_mode)->automated;
     }
 
     /**

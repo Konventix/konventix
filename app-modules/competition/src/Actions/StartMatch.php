@@ -19,11 +19,9 @@ use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
-use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
-use Konventix\Competition\Models\Discipline;
-use Konventix\Competition\Models\GameCatalogueEntry;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Support\GameServerMatches;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -141,7 +139,7 @@ final class StartMatch implements AuthorizesRows, AuthorizingAction
             }
 
             // #816: GameOps starts a game-server match; an untimed one is timed now and announced instead.
-            if ($match->scheduled_at === null && $this->runsOnAGameServer($competition)) {
+            if ($match->scheduled_at === null && GameServerMatches::runOnServers($competition)) {
                 return $this->schedule->handle($match, $at ?? now(), $startedByUserId);
             }
 
@@ -165,18 +163,5 @@ final class StartMatch implements AuthorizesRows, AuthorizingAction
 
             return $match->refresh();
         });
-    }
-
-    /**
-     * Whether the competition's game mode is run on a game server — the one
-     * automation gate, as `ScheduleMatch` reads it (D-GOP-30, A2 #780).
-     */
-    private function runsOnAGameServer(Competition $competition): bool
-    {
-        /** @var Discipline|null $discipline */
-        $discipline = Discipline::withoutBrandScope()->whereKey($competition->discipline_id)->first();
-
-        return $discipline !== null
-            && GameCatalogueEntry::capabilitiesFor($discipline->brand_id, $discipline->game_id, $discipline->game_mode)->automated;
     }
 }
