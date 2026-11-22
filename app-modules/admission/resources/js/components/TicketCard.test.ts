@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { glitterMask, overprintMask } from './holoSticker';
 import TicketCard from './TicketCard.vue';
 import TicketHolderBand from './TicketHolderBand.vue';
+
+vi.mock('@inertiajs/vue3', () => ({
+    usePage: () => ({ props: { brand: { name: 'SXLAN' } } }),
+}));
 
 /**
  * #824: the foil is one decorative layer on the card, absent on a dead
@@ -24,6 +29,41 @@ describe('TicketCard', () => {
         expect(wrapper.find('[data-test="band"]').exists()).toBe(true);
         expect(wrapper.element.tagName).toBe('ARTICLE');
         expect(wrapper.attributes('aria-label')).toBe('Ticket');
+    });
+
+    it('overprints the foil with the event mark and the brand name, like a holo sticker', () => {
+        const wrapper = mount(TicketCard, { props: { eventMark: 'sx32' } });
+        const print = decodeURIComponent(
+            (wrapper.element as HTMLElement).style.getPropertyValue(
+                '--holo-print',
+            ),
+        );
+
+        expect(wrapper.find('.holo-print').exists()).toBe(true);
+        expect(wrapper.find('.holo-glitter-pool').exists()).toBe(true);
+        expect(print).toContain('>SX32</text>');
+        expect(print).toContain('>SXLAN</text>');
+    });
+
+    it('scatters the same glitter on every render', () => {
+        const tile = decodeURIComponent(glitterMask());
+
+        expect(glitterMask()).toBe(glitterMask());
+        expect(glitterMask(7)).not.toBe(glitterMask());
+        expect(tile.match(/<circle /g)).toHaveLength(90);
+        expect(overprintMask(null, null)).toBe('none');
+    });
+
+    it('escapes what it prints and prints nothing without marks', () => {
+        const escaped = mount(TicketCard, { props: { eventMark: "a<b'c" } });
+        const print = decodeURIComponent(
+            (escaped.element as HTMLElement).style.getPropertyValue(
+                '--holo-print',
+            ),
+        );
+
+        expect(print).toContain('A&lt;B&apos;C');
+        expect(print).not.toContain("A<B'C");
     });
 
     it('gives a revoked ticket no foil', () => {

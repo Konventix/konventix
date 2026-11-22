@@ -97,6 +97,7 @@ const assignError = computed(
 
         <TicketCard
             :holo="props.state !== 'revoked'"
+            :event-mark="props.eventSlug"
             :aria-label="$t('Ticket')"
         >
             <TicketEventBand
