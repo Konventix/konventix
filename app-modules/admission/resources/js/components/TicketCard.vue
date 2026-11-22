@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useHoloTilt } from '@/composables/useHoloTilt';
-import { GLITTER_MASK, overprintMask } from './holoSticker';
+import { GLITTER_MASK, loadLogoMark, overprintMask } from './holoSticker';
+import type { LogoMark } from './holoSticker';
 
 /**
  * The web ticket as a holographic sticker (#824): the card is an isolated
@@ -14,10 +15,12 @@ import { GLITTER_MASK, overprintMask } from './holoSticker';
  * (`--holo-x`, `--holo-y` where the light is, `--holo-a` how strongly):
  * - the foil: a rainbow sheen from the theme's chart tokens that flows with
  *   the light;
- * - the overprint: the event's mark ("SX32") and the brand's name ("SXLAN")
- *   repeated diagonally, like the print of a CS2 holo sticker — an SVG tile
- *   used as a mask over the rainbow, so it carries no colour of its own
- *   (ADR-0008) and catches the light only when the card is tilted;
+ * - the overprint: the event's mark ("SX32") and the brand's logo repeated
+ *   diagonally, like the print of a CS2 holo sticker — an SVG tile used as a
+ *   mask over the rainbow, so it carries no colour of its own (ADR-0008) and
+ *   catches the light as it sweeps. The logo is fetched once after mount;
+ *   until then only the mark is printed, and a brand without a usable logo
+ *   gets its name in small letters instead;
  * - the glitter: a rainbow cut out through rings and dots scattered at
  *   random (a seeded tile, `holoSticker.ts`), shown only in a pool of light
  *   around the pointer, so each speck flashes in the colour under it — the
@@ -39,8 +42,32 @@ if (props.holo) {
     useHoloTilt(card);
 }
 
+/**
+ * The brand's logo for the overprint. Pending from the first render (the
+ * server's too) when there is one to fetch, so the name is never printed
+ * only to be swapped for the logo a moment later; null if there is none.
+ */
+const logoUrl = page.props.brand?.logoUrl ?? page.props.brand?.logoDarkUrl;
+const logo = ref<LogoMark | null>(null);
+const logoPending = ref(Boolean(props.holo && logoUrl));
+
+onMounted(() => {
+    if (!logoPending.value) {
+        return;
+    }
+
+    void loadLogoMark(logoUrl).then((mark) => {
+        logo.value = mark;
+        logoPending.value = false;
+    });
+});
+
 const overprint = computed(() =>
-    overprintMask(props.eventMark, page.props.brand?.name),
+    overprintMask(
+        props.eventMark,
+        logoPending.value ? null : page.props.brand?.name,
+        logo.value,
+    ),
 );
 </script>
 

@@ -1,13 +1,56 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
-import { glitterMask, overprintMask } from './holoSticker';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { glitterMask, loadLogoMark, overprintMask } from './holoSticker';
 import TicketCard from './TicketCard.vue';
 import TicketHolderBand from './TicketHolderBand.vue';
 
-vi.mock('@inertiajs/vue3', () => ({
-    usePage: () => ({ props: { brand: { name: 'SXLAN' } } }),
+const page = vi.hoisted(() => ({
+    props: {
+        brand: {
+            name: 'SXLAN',
+            logoUrl: null as string | null,
+            logoDarkUrl: null as string | null,
+        },
+    },
 }));
+
+vi.mock('@inertiajs/vue3', () => ({ usePage: () => page }));
+
+/** A logo the browser would fetch: an image blob, decoded at 160 × 144. */
+function serveLogo(type = 'image/png'): ReturnType<typeof vi.fn> {
+    const fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob(['logo'], { type }),
+    });
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal(
+        'Image',
+        class {
+            naturalWidth = 160;
+            naturalHeight = 144;
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            set src(_: string) {
+                queueMicrotask(() => this.onload?.());
+            }
+        },
+    );
+
+    return fetch;
+}
+
+function printOf(element: Element): string {
+    return decodeURIComponent(
+        (element as HTMLElement).style.getPropertyValue('--holo-print'),
+    );
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    page.props.brand.logoUrl = null;
+    page.props.brand.logoDarkUrl = null;
+});
 
 /**
  * #824: the foil is one decorative layer on the card, absent on a dead
@@ -70,6 +113,97 @@ describe('TicketCard', () => {
         const wrapper = mount(TicketCard, { props: { holo: false } });
 
         expect(wrapper.find('.ticket-holo').exists()).toBe(false);
+    });
+
+    it('prints the brand logo beside the event mark once it is loaded', async () => {
+        page.props.brand.logoUrl = '/media/logo';
+        const fetch = serveLogo();
+        const wrapper = mount(TicketCard, { props: { eventMark: 'sx32' } });
+
+        // While the logo loads, only the mark: no name that then jumps to a logo.
+        expect(printOf(wrapper.element)).toContain('>SX32</text>');
+        expect(printOf(wrapper.element)).not.toContain('SXLAN');
+
+        await vi.waitFor(() =>
+            expect(printOf(wrapper.element)).toContain(
+                "<image href='data:image/png;base64,",
+            ),
+        );
+        expect(fetch).toHaveBeenCalledWith('/media/logo', {
+            credentials: 'same-origin',
+        });
+        expect(printOf(wrapper.element)).toContain('>SX32</text>');
+        expect(printOf(wrapper.element)).not.toContain('SXLAN');
+    });
+
+    it('falls back to the brand name when the logo cannot be used', async () => {
+        page.props.brand.logoUrl = '/media/logo';
+        serveLogo('text/html');
+        const wrapper = mount(TicketCard, { props: { eventMark: 'sx32' } });
+
+        await vi.waitFor(() =>
+            expect(printOf(wrapper.element)).toContain('>SXLAN</text>'),
+        );
+        expect(printOf(wrapper.element)).not.toContain('<image');
+    });
+
+    it('fetches nothing for a revoked ticket', () => {
+        page.props.brand.logoUrl = '/media/logo';
+        const fetch = serveLogo();
+        mount(TicketCard, { props: { holo: false } });
+
+        expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('holo sticker overprint', () => {
+    it('sizes the logo by its own shape and keeps a wide one inside the tile', () => {
+        const square = decodeURIComponent(
+            overprintMask('sx32', 'SXLAN', {
+                src: 'data:image/png;base64,AA',
+                ratio: 1,
+            }),
+        );
+        const wide = decodeURIComponent(
+            overprintMask('sx32', 'SXLAN', {
+                src: 'data:image/png;base64,AA',
+                ratio: 6,
+            }),
+        );
+
+        expect(square).toContain("width='40.0' height='40'");
+        expect(wide).toContain("width='100.0' height='40'");
+        expect(square).not.toContain('SXLAN');
+    });
+
+    it('loads no logo without an address, on a failed fetch or a file too large', async () => {
+        expect(await loadLogoMark(null)).toBeNull();
+
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+        expect(await loadLogoMark('/media/logo')).toBeNull();
+
+        vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({
+                ok: true,
+                blob: async () =>
+                    new Blob([new Uint8Array(300 * 1024)], {
+                        type: 'image/png',
+                    }),
+            }),
+        );
+        expect(await loadLogoMark('/media/logo')).toBeNull();
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+        expect(await loadLogoMark('/media/logo')).toBeNull();
+    });
+
+    it('hands back the logo as a data URL with its proportions', async () => {
+        serveLogo();
+        const mark = await loadLogoMark('/media/logo');
+
+        expect(mark?.src.startsWith('data:image/png;base64,')).toBe(true);
+        expect(mark?.ratio).toBeCloseTo(160 / 144);
     });
 });
 
