@@ -83,6 +83,7 @@ final class CreateEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 'reentry_policy' => $data->reentryPolicy,
                 'attendee_list_visibility' => $data->attendeeListVisibility,
                 'seat_names_public' => $data->seatNamesPublic,
+                'seat_names_attendees' => $data->seatNamesAttendees,
                 'predecessor_event_id' => $data->predecessorEventId,
             ]);
             // Explicit brand, not ambient context (ADR-0029).
@@ -134,6 +135,7 @@ final class CreateEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 eventId: $event->id,
                 brandId: $event->brand_id,
                 seatNamesPublic: $event->seat_names_public,
+                seatNamesAttendees: $event->seat_names_attendees,
             ));
 
             EventStateChangeRecorded::dispatch('event.created', $event->id, $event->brand_id);

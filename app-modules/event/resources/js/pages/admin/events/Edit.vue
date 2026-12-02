@@ -58,6 +58,7 @@ const form = useForm({
     reentryPolicy: props.event.reentryPolicy,
     attendeeListVisibility: props.event.attendeeListVisibility,
     seatNamesPublic: props.event.seatNamesPublic,
+    seatNamesAttendees: props.event.seatNamesAttendees,
     predecessorEventId: props.event.predecessorEventId,
     bannerMediaId: props.event.bannerMediaId,
     ticketImageMediaId: props.event.ticketImageMediaId,
@@ -163,6 +164,7 @@ function submit(): void {
                             form.attendeeListVisibility
                         "
                         v-model:seat-names-public="form.seatNamesPublic"
+                        v-model:seat-names-attendees="form.seatNamesAttendees"
                         :errors="form.errors"
                     />
                 </CardContent>

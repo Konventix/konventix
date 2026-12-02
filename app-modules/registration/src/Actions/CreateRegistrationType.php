@@ -91,6 +91,14 @@ final class CreateRegistrationType implements AuthorizesRows, AuthorizingAction,
                 // already in a cart.
                 'payment_methods' => $data->storedPaymentMethods(),
                 'default_payment_method' => $data->storedDefaultPaymentMethod(),
+                'is_addon' => $data->isAddOn,
+                // #823: the door phase. Not frozen either — it reaches the
+                // bookings made after it and reinterprets no registration
+                // that exists. The instant is normalised to UTC like the
+                // sales window (#237).
+                'door_starts_at' => $data->doorStartsAtInstant(),
+                'door_fee_net' => $data->storedDoorFeeNet(),
+                'door_payment_methods' => $data->storedDoorPaymentMethods(),
             ]);
 
             $type->forceFill(['brand_id' => $brandId])->save();

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { category, element, hall } from './__fixtures__/orientationPlan';
 import SeatPlanScene from './SeatPlanScene.vue';
 
@@ -170,6 +170,37 @@ describe('SeatPlanScene readonly', () => {
 });
 
 describe('SeatPlanScene without readonly (the picker and the editor)', () => {
+    it('leaves a page scroll that is still running to the page, then zooms again (#820)', () => {
+        const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+        const wrapper = mountScene({ readonly: false });
+        const wheel = (init: WheelEventInit = {}) => {
+            const event = new WheelEvent('wheel', {
+                cancelable: true,
+                bubbles: true,
+                deltaY: 100,
+                ...init,
+            });
+            wrapper.get('svg').element.dispatchEvent(event);
+
+            return event;
+        };
+
+        // The page scrolled a moment ago and the pointer slid onto the plan: the wheel is the page's.
+        window.dispatchEvent(new Event('scroll'));
+        now.mockReturnValue(10_200);
+
+        expect(wheel().defaultPrevented).toBe(false);
+        expect(wheel({ ctrlKey: true }).defaultPrevented).toBe(true);
+
+        // Once the page has been still for a moment, the wheel zooms the plan again.
+        now.mockReturnValue(10_500);
+
+        expect(wheel().defaultPrevented).toBe(true);
+
+        now.mockRestore();
+        wrapper.unmount();
+    });
+
     it('still captures every gesture and prevents the wheel', () => {
         const wrapper = mountScene({ readonly: false });
         const event = new WheelEvent('wheel', {

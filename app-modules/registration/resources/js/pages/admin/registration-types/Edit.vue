@@ -11,6 +11,7 @@ import {
     index as typesIndex,
     update as updateType,
 } from '@/routes/admin/registration-types';
+import RegistrationTypeDoorPhaseCard from '../../../components/admin/RegistrationTypeDoorPhaseCard.vue';
 import RegistrationTypeOfferCard from '../../../components/admin/RegistrationTypeOfferCard.vue';
 import RegistrationTypePriceCard from '../../../components/admin/RegistrationTypePriceCard.vue';
 import RegistrationTypeQuotasCard from '../../../components/admin/RegistrationTypeQuotasCard.vue';
@@ -95,6 +96,7 @@ const form = useForm({
     confirmationGate: props.type.confirmationGate,
     termsDays: props.type.termsDays,
     maxQuantityPerRegistration: props.type.maxQuantityPerRegistration,
+    isAddOn: props.type.isAddOn,
     grants: props.type.grants.map((grant) => ({ ...grant })) as Grant[],
     priceDeclaration: props.type.priceDeclaration
         ? { ...props.type.priceDeclaration }
@@ -109,6 +111,10 @@ const form = useForm({
     // Not frozen (ADR-0091 point 1): snapshotted on every settlement request.
     paymentMethods: [...props.type.paymentMethods],
     defaultPaymentMethod: props.type.defaultPaymentMethod,
+    // #823, not frozen: the door sale reaches new bookings only.
+    doorStartsAt: toLocalDateTimeInput(props.type.doorStartsAt),
+    doorFeeNet: props.type.doorFeeNet,
+    doorPaymentMethods: [...props.type.doorPaymentMethods],
 });
 
 useUnsavedChanges(() => form.isDirty);
@@ -134,6 +140,10 @@ function submit(): void {
         ...data,
         salesStart: toInstant(data.salesStart),
         salesEnd: toInstant(data.salesEnd),
+        // A type that is not paid for has no door sale to send.
+        doorStartsAt: needsPrice.value ? toInstant(data.doorStartsAt) : null,
+        doorFeeNet: needsPrice.value ? data.doorFeeNet || null : null,
+        doorPaymentMethods: needsPrice.value ? data.doorPaymentMethods : [],
         // An emptied number input is "no ceiling of its own", which is one
         // (Task 19) — not the empty string the browser hands over.
         maxQuantityPerRegistration:
@@ -190,6 +200,7 @@ function submit(): void {
                     v-model:max-quantity-per-registration="
                         form.maxQuantityPerRegistration
                     "
+                    v-model:is-add-on="form.isAddOn"
                     :terms-frozen="props.termsFrozen"
                     :events="props.events"
                     :options="props.options"
@@ -247,6 +258,16 @@ function submit(): void {
                 <RegistrationTypeSalesWindowCard
                     v-model:sales-start="form.salesStart"
                     v-model:sales-end="form.salesEnd"
+                    :errors="form.errors"
+                />
+
+                <RegistrationTypeDoorPhaseCard
+                    v-if="needsPrice"
+                    v-model:door-starts-at="form.doorStartsAt"
+                    v-model:door-fee-net="form.doorFeeNet"
+                    v-model:door-payment-methods="form.doorPaymentMethods"
+                    :catalogue="props.paymentMethods"
+                    :payment-methods="form.paymentMethods"
                     :errors="form.errors"
                 />
 

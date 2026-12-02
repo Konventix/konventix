@@ -83,7 +83,7 @@ Three constraints from the code make the answer more than a column:
    dispatch site in Identity passes it. Resources projects it with the handle
    into `resource_seat_people` (keyed by the account's ULID, no brand — accounts
    are operator-wide; a row only for a person who opted in at some point or was
-   erased). The event's travels as `EventSeatNamesPolicyChanged` — the complete
+   erased — since the amendment below, a row for every account). The event's travels as `EventSeatNamesPolicyChanged` — the complete
    current value, at creation and on every change, restated by
    `event:replay-details` — and is projected into
    `resource_event_windows.seat_names_public`. Both projections are ungated, like
@@ -116,6 +116,38 @@ Three constraints from the code make the answer more than a column:
 8. **The data export lists the person's own row** (`public_seat_name`: handle and
    choice), and anonymization resets `show_seat_publicly` to false with
    `listed_in_attendees`.
+
+### Amendment 2026-11-21 (#817): handles among an event's attendees
+
+At SX31 the match page's seat plan link (#815) ringed 9 of 26 Wingman players:
+only those who had opted in. The operator asked for every attendee to find
+every other one, by handle, without real names, and announced it at the event.
+Overwriting each person's `show_seat_publicly` was rejected: it is the consent
+for the **public** plan, and a profile that claims a choice the person never
+made is no consent at all. Instead a second per-event switch:
+
+- **Event's `seat_names_attendees`**, off by default, beside `seat_names_public`
+  in the editor and on the same `EventSeatNamesPolicyChanged` (`seatNamesAttendees`,
+  defaulting to false for older payloads), projected into
+  `resource_event_windows.seat_names_attendees`.
+- While it is on, a **signed-in attendee** — a viewer with a seat claim or seat
+  ticket of the event, the reading `MySeatplanReader` already uses for "my
+  seat" — sees the handle on every occupied place, whatever its occupant chose
+  for the public plan. Point 2's occupant rule, point 3's "handle only" and
+  point 7's erasure hold unchanged; a guest and any other account see nothing
+  more than before, and the public occupancy still asks both consents.
+- The handles ride on the viewer's own `private, no-store` answer
+  (`MySeatplanData::$attendeeNames`), never on a public or cached-for-everybody
+  response. They are built by `PublicSeatplanReader::attendeeNames()` and cached
+  beside the occupancy in `seating:{event}` (point 4 now names two entries), so
+  every bump of point 6 drops them too.
+- Resources therefore keeps the handle of **every** account in
+  `resource_seat_people` (`shows_seat_publicly` false for those who never opted
+  in), filled for older accounts by `identity:replay-profiles`. A new handle of
+  anybody bumps their events, not only of those who opted in.
+
+An organiser who wants no names for guests turns `seat_names_public` off; the
+two switches are independent.
 
 ## Alternatives rejected
 

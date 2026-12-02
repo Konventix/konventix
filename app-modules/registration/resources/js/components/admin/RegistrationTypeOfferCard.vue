@@ -28,6 +28,8 @@ const confirmationGate = defineModel<
 const maxQuantityPerRegistration = defineModel<
     Konventix.Registration.Data.RegistrationTypeData['maxQuantityPerRegistration']
 >('maxQuantityPerRegistration', { required: true });
+/** #821: an extra such as "+1 Tisch", booked only with an own registration of the event. */
+const isAddOn = defineModel<boolean>('isAddOn', { required: true });
 
 defineProps<{
     termsFrozen: boolean;
@@ -178,6 +180,35 @@ defineProps<{
                     </p>
                     <InputError :message="errors.maxQuantityPerRegistration" />
                 </div>
+            </div>
+            <div class="grid gap-2">
+                <label
+                    class="flex items-start gap-2 text-sm"
+                    for="type-is-addon"
+                >
+                    <input
+                        id="type-is-addon"
+                        v-model="isAddOn"
+                        type="checkbox"
+                        class="mt-1 size-4 accent-accent"
+                        aria-describedby="type-is-addon-hint"
+                    />
+                    <span>
+                        <span class="block">{{
+                            $t('Add-on to a registration')
+                        }}</span>
+                        <span
+                            id="type-is-addon-hint"
+                            class="block text-text-muted"
+                            >{{
+                                $t(
+                                    'For extras such as an extra table: no ticket of its own, booked only by somebody with an own registration of this event, and listed below the tickets as an extra.',
+                                )
+                            }}</span
+                        >
+                    </span>
+                </label>
+                <InputError :message="errors.isAddOn" />
             </div>
         </CardContent>
     </Card>

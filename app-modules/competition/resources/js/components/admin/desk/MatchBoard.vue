@@ -10,6 +10,7 @@ import {
     toInstant,
     toLocalDateTimeInput,
 } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { scheduleRound } from '@/routes/admin/competition-stages';
 import { lobbyLetter } from '../../grandprix/grandPrix';
 import { matchStateLabel } from '../../public/labels';
@@ -40,13 +41,65 @@ const props = defineProps<{
     powers: Konventix.Competition.Data.DeskPowersData;
     /** A Grand Prix stage's ruleset: its matches are races with n drivers. */
     grandPrix?: Konventix.Competition.Data.GrandPrixDetailData | null;
+    /**
+     * #819: the page's `competition.desk.check-in` panels (Resources' seat
+     * locator). With one, a row offers "Show seats", and the board renders the
+     * locator for the chosen match above its rounds — inside this chunk, so
+     * the desk page loads no chunk of its own for it (#653).
+     */
+    slots?: Konventix.Competition.Data.CompetitionSlotData[];
+    /** #819: the match whose seats the page shows, for the toggle's state. */
+    seatsMatchId?: string | null;
 }>();
+
+const seatSlots = computed(() => props.slots ?? []);
+const seatsAvailable = computed(() => seatSlots.value.length > 0);
+const seatsMatch = computed(
+    () =>
+        props.matches.find((match) => match.id === props.seatsMatchId) ?? null,
+);
+const seatMembers = computed(() =>
+    (seatsMatch.value?.sides ?? []).flatMap((side) => side.members),
+);
+const seatTitle = computed(() =>
+    (seatsMatch.value?.sides ?? [])
+        .map((side) => side.teamName ?? '—')
+        .join(' vs '),
+);
 
 const emit = defineEmits<{
     result: [match: Match, mode: ResultMode];
     schedule: [match: Match];
     start: [match: Match];
+    seats: [match: Match];
 }>();
+
+/**
+ * #816: a game server, not the desk, sets this match live. Without a time,
+ * "start" times it for now and GameOps takes it from there (`StartMatch`), so
+ * the button says so and the row tells the desk to set a time instead.
+ */
+function timesOnStart(match: Match): boolean {
+    return (
+        match.runsOnServer &&
+        match.scheduledAt === null &&
+        (match.state === 'pending' || match.state === 'scheduled') &&
+        match.sides.filter((side) => side.entrantId !== null).length >= 2
+    );
+}
+
+/**
+ * #818: the way to the match's GameOps session on every match a server runs
+ * once GameOps knows it (a time set, or under way), unless the badge already
+ * leads there.
+ */
+function gameOpsLink(match: Match): boolean {
+    return (
+        match.gameOpsUrl !== null &&
+        match.sessionUrl === null &&
+        (match.scheduledAt !== null || match.state !== 'pending')
+    );
+}
 
 /**
  * GameOps' badge (board design §8.4 point 3): a failure, an unresponsive
@@ -147,6 +200,31 @@ function canResolve(match: Match): boolean {
             {{ $t('Matches') }}
         </h2>
 
+        <!-- #819: Resources' seat locator, as on the check-in desk, with both rosters of the chosen match. -->
+        <template
+            v-for="slot in seatSlots"
+            :key="`${slot.module}-${slot.component}`"
+        >
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-if="
+                    seatsMatch !== null &&
+                    resolveRegisteredComponent(slot.component)
+                "
+                v-bind="slot.props"
+                :subject-ids="seatMembers.map((member) => member.userId)"
+                :subject-names="
+                    Object.fromEntries(
+                        seatMembers.map((member) => [
+                            member.userId,
+                            member.displayName,
+                        ]),
+                    )
+                "
+                :heading="$t('Seats of :team', { team: seatTitle })"
+            />
+        </template>
+
         <div
             v-for="(round, index) in rounds"
             :key="round.key"
@@ -232,6 +310,17 @@ function canResolve(match: Match): boolean {
                             v-if="match.serverPassword"
                             :password="match.serverPassword"
                         />
+                        <p
+                            v-if="timesOnStart(match)"
+                            class="text-xs text-text-muted"
+                            data-test="game-server-start-hint"
+                        >
+                            {{
+                                $t(
+                                    'Runs on a game server: set a time (or time the round). The server starts the match by itself.',
+                                )
+                            }}
+                        </p>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -260,6 +349,36 @@ function canResolve(match: Match): boolean {
 
                         <Button
                             v-if="
+                                seatsAvailable &&
+                                match.sides.some(
+                                    (side) => side.members.length > 0,
+                                )
+                            "
+                            size="sm"
+                            variant="ghost"
+                            :aria-pressed="props.seatsMatchId === match.id"
+                            :aria-label="
+                                $t('Show seats of :team', {
+                                    team: match.sides
+                                        .map((side) => side.teamName ?? '—')
+                                        .join(' vs '),
+                                })
+                            "
+                            data-test="match-show-seats"
+                            @click="emit('seats', match)"
+                        >
+                            {{ $t('Show seats') }}
+                        </Button>
+                        <Link
+                            v-if="gameOpsLink(match)"
+                            :href="match.gameOpsUrl ?? ''"
+                            class="text-sm text-text-muted underline underline-offset-4 hover:text-text"
+                            data-test="game-ops-session-link"
+                        >
+                            {{ $t('GameOps session') }}
+                        </Link>
+                        <Button
+                            v-if="
                                 props.powers.manageSchedule &&
                                 (match.state === 'pending' ||
                                     match.state === 'scheduled')
@@ -283,9 +402,14 @@ function canResolve(match: Match): boolean {
                             "
                             size="sm"
                             variant="outline"
+                            data-test="match-start"
                             @click="emit('start', match)"
                         >
-                            {{ $t('Start') }}
+                            {{
+                                timesOnStart(match)
+                                    ? $t('Time it now')
+                                    : $t('Start')
+                            }}
                         </Button>
                         <Button
                             v-if="match.disputed && canResolve(match)"

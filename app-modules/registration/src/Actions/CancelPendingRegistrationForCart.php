@@ -11,6 +11,8 @@ use Konventix\Registration\Enums\CartHoldEnded;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Models\RegistrationType;
+use Konventix\Registration\Offers\AddOnBase;
 
 /**
  * A cart line that dies — expired past its reservation, or removed by the
@@ -94,5 +96,40 @@ final class CancelPendingRegistrationForCart implements AuthorizesRows, Authoriz
             cancelledByUserId: $registration->registrant_user_id,
             reasonCode: $reason->value,
         );
+
+        $this->cancelOrphanedAddOns($registration, $reason);
+    }
+
+    /**
+     * #821: the ticket an unpaid add-on ("+1 Tisch") was bought with left
+     * the cart. With no other place of the person at the event (`AddOnBase`),
+     * their add-ons of that event still waiting in the cart go with it — the
+     * same cancellation, so Commerce takes their lines out of the cart too
+     * (`WithdrawRegistrationPayable`). A paid add-on is never touched.
+     */
+    private function cancelOrphanedAddOns(Registration $cancelled, CartHoldEnded $reason): void
+    {
+        $userId = $cancelled->registrant_user_id;
+
+        if ((bool) RegistrationType::withoutBrandScope()->whereKey($cancelled->registration_type_id)->value('is_addon')) {
+            return;
+        }
+
+        if (AddOnBase::exists($userId, $cancelled->event_id, except: (string) $cancelled->getKey())) {
+            return;
+        }
+
+        $addOns = Registration::withoutBrandScope()
+            ->where('brand_id', $cancelled->brand_id)
+            ->where('event_id', $cancelled->event_id)
+            ->where('registrant_user_id', $userId)
+            ->where('status', RegistrationStatus::Submitted)
+            ->where('payment_status', PaymentStatus::Pending)
+            ->whereHas('registrationType', fn ($type) => $type->withoutGlobalScopes()->where('is_addon', true))
+            ->get();
+
+        foreach ($addOns as $addOn) {
+            $this->cancelRegistration->handle($addOn, cancelledByUserId: $userId, reasonCode: $reason->value);
+        }
     }
 }

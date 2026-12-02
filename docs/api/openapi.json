@@ -46169,6 +46169,12 @@
                         "items": {
                             "$ref": "#/components/schemas/DoorCheckData"
                         }
+                    },
+                    "serial": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -49823,6 +49829,9 @@
                     "seatNamesPublic": {
                         "type": "boolean"
                     },
+                    "seatNamesAttendees": {
+                        "type": "boolean"
+                    },
                     "legacySlug": {
                         "type": [
                             "string",
@@ -49859,7 +49868,8 @@
                     "visibility",
                     "reentryPolicy",
                     "attendeeListVisibility",
-                    "seatNamesPublic"
+                    "seatNamesPublic",
+                    "seatNamesAttendees"
                 ]
             },
             "EventCancelApiData": {
@@ -49954,6 +49964,9 @@
                         ]
                     },
                     "seatNamesPublic": {
+                        "type": "boolean"
+                    },
+                    "seatNamesAttendees": {
                         "type": "boolean"
                     },
                     "legacySlug": {
@@ -54172,6 +54185,27 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "isAddOn": {
+                        "type": "boolean"
+                    },
+                    "doorStartsAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorFeeNet": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorPaymentMethods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -54290,6 +54324,27 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "isAddOn": {
+                        "type": "boolean"
+                    },
+                    "doorStartsAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorFeeNet": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorPaymentMethods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -57112,6 +57167,12 @@
                         "items": {
                             "$ref": "#/components/schemas/LabelStationOptionData"
                         }
+                    },
+                    "serial": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     }
                 },
                 "required": [

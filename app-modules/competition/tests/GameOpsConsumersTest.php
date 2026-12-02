@@ -639,3 +639,32 @@ it('says nothing about servers where GameOps runs none: module off, a hand-playe
     expect(gameOpsConsumersDesk($match)?->sessionState)->toBeNull()
         ->and(gameOpsConsumersDesk($match)?->sessionUrl)->toBeNull();
 })->with(['module off', 'manual engine', 'not announced']);
+
+it('links every match a server runs to its GameOps session, and opens the stage of the match the address names (#818)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $this->activateModule('game-ops', Brand::query()->findOrFail($match->brand_id));
+    $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
+
+    // No game server for the discipline yet: no link.
+    expect(gameOpsConsumersDesk($match)?->gameOpsUrl)->toBeNull();
+
+    gameOpsConsumersOnServers($match);
+
+    expect(gameOpsConsumersDesk($match)?->gameOpsUrl)
+        ->toBe(route('admin.game-ops.sessions.index', ['match' => $match->id], absolute: false));
+
+    $desk = app(TournamentDesk::class);
+
+    expect($desk->for($competition->fresh(), null, null, $match->id)->stage?->id)->toBe($match->stage_id)
+        // An id of no match of this competition falls back to the first stage.
+        ->and($desk->for($competition->fresh(), null, null, (string) Str::ulid())->stage?->id)->toBe($match->stage_id);
+});
+
+it('gives each side of a desk match its roster with the names the check-in desk shows, for "Show seats" (#819)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $side = gameOpsConsumersDesk($match)?->sides[0];
+
+    expect($side?->members)->not->toBe([])
+        ->and($side?->members[0]->userId)->toBeString()
+        ->and($side?->members[0]->displayName)->not->toBe('');
+});

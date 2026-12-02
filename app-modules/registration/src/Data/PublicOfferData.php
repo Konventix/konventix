@@ -70,6 +70,10 @@ final class PublicOfferData extends Data
         public readonly ?string $eventName = null,
         public readonly ?string $eventSlug = null,
         public readonly ?EndPriceData $endPrice = null,
+        /** #821: an extra such as "+1 Tisch", listed below the tickets and bookable only with an own registration. */
+        public readonly bool $isAddOn = false,
+        /** The door phase (#823, "Abendkasse"), null for a type with no door fee. */
+        public readonly ?DoorPhaseData $door = null,
     ) {}
 
     /**
@@ -82,7 +86,10 @@ final class PublicOfferData extends Data
         ?string $eventName = null,
         ?string $eventSlug = null,
         ?EndPriceData $endPrice = null,
+        ?EndPriceData $doorFeeEndPrice = null,
     ): self {
+        $declaration = $registrationType->price_declaration;
+
         return new self(
             registrationTypeId: $registrationType->id,
             name: $registrationType->name,
@@ -95,13 +102,21 @@ final class PublicOfferData extends Data
             ], absolute: false),
             // An intention, not a guarantee (ADR-0017): Commerce resolves the
             // actual tax treatment when it settles.
-            price: $registrationType->price_declaration,
+            // In the door phase it carries what a booking costs now, fee
+            // included — the fallback a page prints where no end price exists.
+            price: $declaration === null ? null : new PriceDeclarationData(
+                $registrationType->unitAmountNetAt($declaration->unitAmountNet),
+                $declaration->taxClass,
+                $declaration->display,
+            ),
             requiresApproval: $registrationType->approval === RegistrationApproval::Required,
             onSale: $registrationType->isOnSale(),
             salesStart: $registrationType->sales_start?->toIso8601String(),
             eventName: $eventName,
             eventSlug: $eventSlug,
             endPrice: $endPrice,
+            isAddOn: $registrationType->isAddOn(),
+            door: DoorPhaseData::ofType($registrationType, $doorFeeEndPrice),
         );
     }
 }

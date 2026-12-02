@@ -326,5 +326,6 @@
     "No free server in the catalogue right now. The match waits for one.": "Im Katalog ist gerade kein Server frei. Das Match wartet auf einen.",
     "This mode has no server provisioning. Its matches are played by hand.": "Dieser Modus hat keine Server-Bereitstellung. Seine Matches werden von Hand gespielt.",
     "This mode still has open match sessions. Finish or abandon them before switching it to no server.": "Dieser Modus hat noch offene Match-Sessions. Beende oder verwirf sie, bevor du ihn auf \"ohne Server\" stellst.",
-    "Empty uses the default. A free server of the catalogue is taken this long before the match.": "Leer nutzt den Standard. Ein freier Server aus dem Katalog wird so lange vor dem Match genommen."
+    "Empty uses the default. A free server of the catalogue is taken this long before the match.": "Leer nutzt den Standard. Ein freier Server aus dem Katalog wird so lange vor dem Match genommen.",
+    "Open the match on the desk": "Match im Leitstand öffnen"
 }

@@ -447,7 +447,13 @@ async function toggleList(): Promise<void> {
                 data-seatplan-names-note
             >
                 {{
-                    $t('Usernames are shown only for guests who agreed to it.')
+                    seatplan.attendeeNames.value
+                        ? $t(
+                              'Signed-in attendees see the username on every occupied place, never a real name.',
+                          )
+                        : $t(
+                              'Usernames are shown only for guests who agreed to it.',
+                          )
                 }}
             </p>
 

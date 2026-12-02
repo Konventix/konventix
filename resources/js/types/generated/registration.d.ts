@@ -27,6 +27,12 @@ declare namespace Konventix {
                 readonly state: Konventix.Registration.Enums.EntryConditionAssertionState;
                 readonly reasonCode: Konventix.Registration.Enums.EntryConditionReasonCode | null;
             };
+            export type DoorPhaseData = {
+                readonly startsAt: string;
+                readonly feeNet: string;
+                readonly inPhase: boolean;
+                readonly feeEndPrice: Konventix.Platform.Data.EndPriceData | null;
+            };
             export type EntryConditionAssertionData = {
                 readonly conditionId: string;
                 readonly conditionKey: string;
@@ -102,6 +108,7 @@ declare namespace Konventix {
                 readonly organizationName: string | null;
                 readonly submittedAt: string;
                 readonly confirmedAt: string | null;
+                readonly isAddOn: boolean;
             };
             export type MyRegistrationGrantData = {
                 readonly kind: string;
@@ -131,6 +138,8 @@ declare namespace Konventix {
                 readonly eventName: string | null;
                 readonly eventSlug: string | null;
                 readonly endPrice: Konventix.Platform.Data.EndPriceData | null;
+                readonly isAddOn: boolean;
+                readonly door: Konventix.Registration.Data.DoorPhaseData | null;
             };
             export type QuotaData = {
                 readonly name: string;
@@ -182,6 +191,7 @@ declare namespace Konventix {
                 readonly alternativeRegistrationTypeId: string | null;
                 readonly alternativeRegistrationTypeName: string | null;
                 readonly rowSoldOut: boolean;
+                readonly door: Konventix.Registration.Data.DoorPhaseData | null;
             };
             export type RegistrationMailData = {
                 readonly registrationTypeName: string;
@@ -229,6 +239,10 @@ declare namespace Konventix {
                 readonly salesEnd: string | null;
                 readonly paymentMethods: string[];
                 readonly defaultPaymentMethod: string | null;
+                readonly isAddOn: boolean;
+                readonly doorStartsAt: string | null;
+                readonly doorFeeNet: string | null;
+                readonly doorPaymentMethods: string[];
             };
             export type RegistrationTypeOptionData = {
                 readonly id: string;

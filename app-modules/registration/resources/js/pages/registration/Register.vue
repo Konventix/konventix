@@ -26,11 +26,9 @@ import RegistrationEntryConditions from '../../components/RegistrationEntryCondi
  * "Unresolvable type reference". The generated type is usable one level
  * down (see the type editor's `type:` prop), never as the root.
  *
- * #234: this is the page where the consumer concludes the contract, so the
- * amount beside the button is the end price PAngV (#3) means — rendered by
- * `OfferPrice`, the same component and the same wording the landing page
- * and `/shop` use. It printed a hardcoded "… € net" before, whatever the
- * type declared.
+ * #234: the amount beside the button is the end price PAngV (#3) means,
+ * rendered by `OfferPrice` like the landing page and `/shop` — including
+ * the door phase's fee and its hint (#823).
  */
 const props = defineProps<{
     registrationTypeId: Konventix.Registration.Data.RegistrationFormData['registrationTypeId'];
@@ -40,6 +38,7 @@ const props = defineProps<{
     confirmationGate: Konventix.Registration.Data.RegistrationFormData['confirmationGate'];
     price: Konventix.Registration.Data.RegistrationFormData['price'];
     endPrice: Konventix.Registration.Data.RegistrationFormData['endPrice'];
+    door: Konventix.Registration.Data.RegistrationFormData['door'];
     termsDays: Konventix.Registration.Data.RegistrationFormData['termsDays'];
     maxQuantity: Konventix.Registration.Data.RegistrationFormData['maxQuantity'];
     entryConditions: Konventix.Registration.Data.RegistrationFormData['entryConditions'];
@@ -291,6 +290,7 @@ const consentRequired = props.consentSlots.some(
                                 <OfferPrice
                                     :price="props.price"
                                     :end-price="props.endPrice"
+                                    :door="props.door"
                                 />
                                 <template v-if="props.settlement === 'invoice'">
                                     {{

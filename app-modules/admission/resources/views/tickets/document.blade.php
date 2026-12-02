@@ -131,7 +131,7 @@
             left: 0;
             width: 100%;
             height: 209mm;
-            padding: 30mm 16mm 16mm;
+            padding: 24mm 16mm 16mm;
             box-sizing: border-box;
             text-align: center;
         }
@@ -157,7 +157,10 @@
             color: #ffffff;
             background-color: #1f2937;
         }
-        .valid-range { font-size: 10pt; color: #374151; margin-bottom: 10mm; }
+        .valid-range { font-size: 10pt; color: #374151; margin-bottom: 5mm; }
+        /* The collector number (#824): a plain line under the validity, in the
+           text flow below the QR box, so it never touches the QR's quiet zone. */
+        .serial { font-size: 12pt; font-weight: bold; letter-spacing: 0.08em; color: #111827; margin-bottom: 4mm; }
         .door-code { font-size: 8pt; color: #9ca3af; letter-spacing: 0.06em; }
 
         .footer-band {

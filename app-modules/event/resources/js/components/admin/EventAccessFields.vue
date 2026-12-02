@@ -16,6 +16,9 @@ const attendeeListVisibility = defineModel<
 const seatNamesPublic = defineModel<boolean>('seatNamesPublic', {
     required: true,
 });
+const seatNamesAttendees = defineModel<boolean>('seatNamesAttendees', {
+    required: true,
+});
 
 defineProps<{ errors: Partial<Record<string, string>> }>();
 </script>
@@ -93,5 +96,34 @@ defineProps<{ errors: Partial<Record<string, string>> }>();
             </span>
         </label>
         <InputError :message="errors.seatNamesPublic" />
+    </div>
+    <div class="grid gap-2">
+        <label
+            class="flex items-start gap-2 text-sm"
+            for="edit-seat-names-attendees"
+        >
+            <input
+                id="edit-seat-names-attendees"
+                v-model="seatNamesAttendees"
+                type="checkbox"
+                class="mt-1 size-4 accent-accent"
+                aria-describedby="edit-seat-names-attendees-hint"
+            />
+            <span>
+                <span class="block">{{
+                    $t('Usernames on the seating plan for signed-in attendees')
+                }}</span>
+                <span
+                    id="edit-seat-names-attendees-hint"
+                    class="block text-text-muted"
+                    >{{
+                        $t(
+                            'Signed-in attendees of this event see the username on every occupied place, whatever the person chose for the public plan. Never the real name. Tell your attendees.',
+                        )
+                    }}</span
+                >
+            </span>
+        </label>
+        <InputError :message="errors.seatNamesAttendees" />
     </div>
 </template>

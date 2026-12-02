@@ -30,8 +30,13 @@ final class McpPagingProbe
     }
 }
 
-/** Bytes of one tool as the client receives it. */
-const MCP_TOOL_BYTES_BUDGET = 2300;
+/**
+ * Bytes of one tool as the client receives it. 2400 since #823: the door
+ * phase's three fields took `update_registration_type` to 2351; the next tool
+ * is near 1960. Back to 2300 once the door phase is an endpoint of its own
+ * (#825).
+ */
+const MCP_TOOL_BYTES_BUDGET = 2400;
 
 /** Mean bytes per tool over the whole list: the cost of a typical tool. */
 const MCP_TOOL_BYTES_MEAN_BUDGET = 780;

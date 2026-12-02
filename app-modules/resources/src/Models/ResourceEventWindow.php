@@ -39,6 +39,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $visibility
  * @property Carbon|null $archived_at
  * @property bool $seat_names_public
+ * @property bool $seat_names_attendees #817: signed-in attendees see every occupied place's handle
  * @property string|null $timezone the IANA zone of the event's wall clock (ADR-0027, #614)
  * @property Carbon|null $cancelled_at
  * @property Carbon|null $concluded_at
@@ -137,6 +138,7 @@ class ResourceEventWindow extends Model
             'public_since' => 'datetime',
             'archived_at' => 'datetime',
             'seat_names_public' => 'boolean',
+            'seat_names_attendees' => 'boolean',
             'cancelled_at' => 'datetime',
             'concluded_at' => 'datetime',
         ];

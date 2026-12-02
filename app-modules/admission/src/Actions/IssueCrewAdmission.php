@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\NextAdmissionSerial;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -87,7 +88,8 @@ final class IssueCrewAdmission implements AuthorizesRows, AuthorizingAction
                 'state' => AdmissionState::Assigned,
             ]);
             // brand_id from the payload, not ambient context (ADR-0010).
-            $admission->forceFill(['brand_id' => $brandId])->save();
+            // The collector number (#824), inside this transaction.
+            $admission->forceFill(['brand_id' => $brandId, 'serial' => app(NextAdmissionSerial::class)->forEvent($eventId, $brandId)])->save();
 
             event(new AdmissionIssued(
                 admissionId: $admission->id,

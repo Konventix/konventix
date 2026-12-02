@@ -669,5 +669,6 @@
     ":count place|:count places": ":count Platz|:count Plätze",
     "Where the players sit (seating plan)": "Wo die Spieler sitzen (Sitzplan)",
     "Players of the match on this plan: :seats": "Spieler des Matches auf diesem Plan: :seats",
-    "None of the players of the match is shown on this plan.": "Keiner der Spieler des Matches wird auf diesem Plan angezeigt."
+    "None of the players of the match is shown on this plan.": "Keiner der Spieler des Matches wird auf diesem Plan angezeigt.",
+    "Signed-in attendees see the username on every occupied place, never a real name.": "Angemeldete Teilnehmende sehen den Benutzernamen auf jedem besetzten Platz, nie einen echten Namen."
 }

@@ -36,17 +36,23 @@ final class RegistrationCouponCodes
      */
     public static function linesFor(RegistrationType $type, int $quantity, ?PriceDeclarationData $price = null): array
     {
+        $unitAmountNet = $price?->unitAmountNet;
         $price ??= $type->price_declaration;
 
         if ($price === null) {
             return [];
         }
 
+        // #823: a fresh booking in the door phase pays the fee too, and the
+        // quote must price what the settlement will. A pinned price (the
+        // waitlist's) is what the registrant was promised and stays.
+        $unitAmountNet ??= $type->unitAmountNetAt($price->unitAmountNet);
+
         return [[
             'event_id' => (string) $type->event_id,
             'registration_type_id' => (string) $type->getKey(),
             'quantity' => $quantity,
-            'unit_amount_net' => $price->unitAmountNet,
+            'unit_amount_net' => $unitAmountNet,
             'tax_class' => $price->taxClass->value,
             'display' => $price->display->value,
         ]];

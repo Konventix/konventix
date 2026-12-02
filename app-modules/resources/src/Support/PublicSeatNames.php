@@ -72,14 +72,32 @@ final class PublicSeatNames
     }
 
     /**
+     * Whether the event lets its signed-in attendees see every occupied
+     * place's handle (#817, ADR-0089, amendment #817; Event's `seat_names_attendees`, as
+     * projected). A window that was never told stays off.
+     */
+    public function enabledForAttendeesOf(string $brandId, string $eventId): bool
+    {
+        return (bool) ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->value('seat_names_attendees');
+    }
+
+    /**
      * The names of the given occupied places, keyed by place id. Three
      * batched reads for the bookings, one for the people and, where a profile
      * link may exist, one round for Community — never one per place.
      *
+     * `$everyone` (#817) names each occupant whatever they chose for the
+     * public plan: for the attendees' answer only, which the caller gives to
+     * a signed-in attendee of the event while its switch is on — never to a
+     * public answer.
+     *
      * @param  list<string>  $placeIds
      * @return array<string, PublicSeatNameData>
      */
-    public function forPlaces(string $brandId, array $placeIds): array
+    public function forPlaces(string $brandId, array $placeIds, bool $everyone = false): array
     {
         if ($placeIds === []) {
             return [];
@@ -120,7 +138,8 @@ final class PublicSeatNames
             }
         }
 
-        $handles = SeatPerson::handlesOfThoseSharing(array_values(array_unique($occupants)));
+        $people = array_values(array_unique($occupants));
+        $handles = $everyone ? SeatPerson::handlesOf($people) : SeatPerson::handlesOfThoseSharing($people);
 
         if ($handles === []) {
             return [];

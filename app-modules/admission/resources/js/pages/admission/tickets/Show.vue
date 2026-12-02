@@ -8,6 +8,7 @@ import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { calendar } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
 import TicketBadgeSettings from '../../../components/TicketBadgeSettings.vue';
+import TicketCard from '../../../components/TicketCard.vue';
 import TicketEventBand from '../../../components/TicketEventBand.vue';
 import TicketHolderBand from '../../../components/TicketHolderBand.vue';
 import TicketManagerRow from '../../../components/TicketManagerRow.vue';
@@ -49,6 +50,7 @@ const props = defineProps<{
     bannerSrcset?: Konventix.Admission.Data.TicketPageData['bannerSrcset'];
     badge?: Konventix.Admission.Data.TicketPageData['badge'];
     handout?: Konventix.Admission.Data.TicketPageData['handout'];
+    serialLabel?: Konventix.Admission.Data.TicketPageData['serialLabel'];
     role: Konventix.Admission.Data.TicketPageData['role'];
     state: Konventix.Admission.Data.TicketPageData['state'];
     validRange: Konventix.Admission.Data.TicketPageData['validRange'];
@@ -93,8 +95,9 @@ const assignError = computed(
             {{ $t('My tickets') }}
         </Link>
 
-        <article
-            class="overflow-hidden rounded-surfaces-hero edge-surfaces border-border bg-surface-raised shadow-surfaces"
+        <TicketCard
+            :holo="props.state !== 'revoked'"
+            :event-mark="props.eventSlug"
             :aria-label="$t('Ticket')"
         >
             <TicketEventBand
@@ -117,6 +120,7 @@ const assignError = computed(
                 :valid-range="props.validRange"
                 :seat-label="props.seat?.wording ?? null"
                 :checked-in="props.checkedIn"
+                :serial-label="props.serialLabel"
             />
 
             <TicketBadgeSettings
@@ -236,7 +240,7 @@ const assignError = computed(
                     />
                 </template>
             </footer>
-        </article>
+        </TicketCard>
 
         <section
             v-if="props.assign && assignRow"

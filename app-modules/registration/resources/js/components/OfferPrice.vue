@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { formatDateTime } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 
@@ -35,13 +36,39 @@ import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
  * currency, because the currency travels with the end price and only
  * Commerce knows it. This is what every one of these cards did before #234.
  *
- * The browser does no arithmetic on money (#3): both amounts arrive
+ * `door` is the offer's door phase (#823, "Abendkasse"): before it starts a
+ * muted line announces "Ab <date> Abendkasse: +10,00 €", in it the line says
+ * what the amount above already includes ("inkl. 10,00 €
+ * Abendkassen-Gebühr"). The fee is the one Commerce computed in the price's
+ * own display basis, or — where no end price exists — the declared net fee.
+ *
+ * The browser does no arithmetic on money (#3): every amount arrives
  * computed from the server.
  */
 const props = defineProps<{
     price: Konventix.Registration.Data.PriceDeclarationData | null;
     endPrice: Konventix.Platform.Data.EndPriceData | null;
+    door?: Konventix.Registration.Data.DoorPhaseData | null;
 }>();
+
+const doorFee = computed<string | null>(() => {
+    const door = props.door;
+
+    if (!door || props.price === null) {
+        return null;
+    }
+
+    return formatMoney(
+        door.feeEndPrice === null
+            ? door.feeNet
+            : displayUnitAmount({
+                  unitAmountNet: door.feeEndPrice.unitAmountNet,
+                  unitAmountGross: door.feeEndPrice.unitAmountGross,
+                  priceDisplay: props.price.display,
+              }),
+        door.feeEndPrice?.currency ?? props.endPrice?.currency,
+    );
+});
 
 const amount = computed<string | null>(() => {
     if (props.price === null) {
@@ -74,6 +101,22 @@ const note = computed<string>(() =>
             }}</span>
             {{ ' ' }}
             <span class="font-normal text-text-muted">{{ note }}</span>
+            {{ ' ' }}
+            <span
+                v-if="door && doorFee !== null"
+                class="text-xs font-normal text-text-muted"
+                data-test="door-phase-note"
+            >
+                <template v-if="door.inPhase">{{
+                    $t('incl. :fee door fee', { fee: doorFee })
+                }}</template>
+                <template v-else>{{
+                    $t('From :date door sale: +:fee', {
+                        date: formatDateTime(door.startsAt),
+                        fee: doorFee,
+                    })
+                }}</template>
+            </span>
         </template>
         <template v-else>{{ $t('Free of charge') }}</template>
     </span>

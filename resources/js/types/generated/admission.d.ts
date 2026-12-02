@@ -54,6 +54,7 @@ declare namespace Konventix {
                 readonly canCheckIn: boolean;
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
+                readonly serial: number | null;
             };
             export type BadgeIssuanceRowData = {
                 readonly id: string;
@@ -357,6 +358,7 @@ declare namespace Konventix {
                 readonly state: string;
                 readonly holderUsername: string | null;
                 readonly assignable: boolean;
+                readonly serialLabel: string | null;
             };
             export type PlaceLabelStationData = {
                 readonly checkpointId: string | null;
@@ -426,6 +428,7 @@ declare namespace Konventix {
                 readonly a6Allowed: boolean;
                 readonly issuances: Konventix.Admission.Data.BadgeIssuanceRowData[];
                 readonly labelStations: Konventix.Admission.Data.LabelStationOptionData[];
+                readonly serial: number | null;
             };
             export type TicketDoorCheckData = {
                 readonly key: string;
@@ -472,6 +475,8 @@ declare namespace Konventix {
                 readonly bannerSrcset: string | null;
                 readonly badge: Konventix.Admission.Data.TicketBadgeData | null;
                 readonly handout: Konventix.Admission.Data.TicketHandoutData | null;
+                readonly serial: number | null;
+                readonly serialLabel: string | null;
             };
             export type TicketSeatData = {
                 readonly bookingId: string | null;

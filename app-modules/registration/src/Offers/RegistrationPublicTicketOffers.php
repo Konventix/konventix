@@ -62,7 +62,7 @@ final class RegistrationPublicTicketOffers implements PublicTicketOffers
 
             $price = match (true) {
                 $declaration === null => '0.00',
-                $endPrice === null => $declaration->unitAmountNet,
+                $endPrice === null => $type->unitAmountNetAt($declaration->unitAmountNet),
                 $declaration->display === PriceDisplay::Gross => $endPrice->unitAmountGross,
                 default => $endPrice->unitAmountNet,
             };

@@ -299,5 +299,7 @@
     "That choice is not one of the offered options.": "Diese Auswahl gehört nicht zu den angebotenen Optionen.",
     "The event stays published, but this brand's LAN directory document leaves it out.": "Das Event bleibt veröffentlicht, steht aber nicht im LAN-Verzeichnis-Dokument dieser Marke.",
     "Vaping permitted": "Dampfen erlaubt",
-    "Wi-Fi (Mbps)": "WLAN (Mbit/s)"
+    "Wi-Fi (Mbps)": "WLAN (Mbit/s)",
+    "Usernames on the seating plan for signed-in attendees": "Benutzernamen im Sitzplan für angemeldete Teilnehmende",
+    "Signed-in attendees of this event see the username on every occupied place, whatever the person chose for the public plan. Never the real name. Tell your attendees.": "Angemeldete Teilnehmende dieses Events sehen den Benutzernamen auf jedem besetzten Platz, egal was die Person für den öffentlichen Plan gewählt hat. Nie den echten Namen. Sag es deinen Teilnehmenden."
 }

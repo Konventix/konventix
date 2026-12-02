@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
+use Konventix\Platform\Pricing\PaymentMethodKeys;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Database\Factories\RegistrationTypeFactory;
@@ -55,6 +56,10 @@ use Spatie\LaravelData\Support\EloquentCasts\DataCollectionEloquentCast;
  * @property list<string> $payment_methods
  * @property string|null $default_payment_method
  * @property string|null $crew_seat_resource_type_id set on the system-managed crew seat type of that category (#803), null for every other type
+ * @property Carbon|null $door_starts_at from this instant on a fresh booking is in the door phase (#823), null for no door phase
+ * @property numeric-string|null $door_fee_net what the door phase adds to the unit price, net, null for none
+ * @property list<string> $door_payment_methods the methods of the door phase; empty keeps the type's own list
+ * @property bool $is_addon an extra such as "+1 Tisch" (#821): no ticket, booked only with an own registration of the event
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -91,6 +96,12 @@ class RegistrationType extends Model
         'default_payment_method' => null,
         // #803: readable on an instance that never named it.
         'crew_seat_resource_type_id' => null,
+        // #821: readable on an instance that never named it.
+        'is_addon' => false,
+        // #823: no door phase, readable on an instance that never named it.
+        'door_starts_at' => null,
+        'door_fee_net' => null,
+        'door_payment_methods' => '[]',
     ];
 
     protected $fillable = [
@@ -109,6 +120,10 @@ class RegistrationType extends Model
         'sales_end',
         'payment_methods',
         'default_payment_method',
+        'is_addon',
+        'door_starts_at',
+        'door_fee_net',
+        'door_payment_methods',
     ];
 
     /**
@@ -151,6 +166,97 @@ class RegistrationType extends Model
     }
 
     /**
+     * Whether a fresh booking at `$at` is in the type's door phase (#823):
+     * the start is set and reached (inclusive, like `sales_start`). A type
+     * without a start has no door phase.
+     *
+     * An instant, so the comparison needs no timezone (see the migration).
+     * The phase ends with nothing of its own: it runs to the end of the sales
+     * window, after which the type is not on sale at all.
+     */
+    public function inDoorPhase(?CarbonInterface $at = null): bool
+    {
+        $at ??= now();
+
+        return $this->door_starts_at !== null && ! $at->lessThan($this->door_starts_at);
+    }
+
+    /**
+     * What the door phase adds per unit, net, or null when the type has no
+     * fee — unset or zero: a phase that only switches the payment methods
+     * looks the same to every reader as one with no fee.
+     *
+     * @return numeric-string|null
+     */
+    public function doorFeeNet(): ?string
+    {
+        $fee = $this->door_fee_net;
+
+        return $fee === null || bccomp($fee, '0', 2) <= 0 ? null : $fee;
+    }
+
+    /**
+     * The unit net a fresh booking at `$at` pays, given the type's base unit
+     * net: the base in the normal phase, base plus fee in the door phase.
+     *
+     * @param  numeric-string  $baseUnitNet
+     * @return numeric-string
+     */
+    public function unitAmountNetAt(string $baseUnitNet, ?CarbonInterface $at = null): string
+    {
+        $fee = $this->doorFeeNet();
+
+        if ($fee === null || ! $this->inDoorPhase($at)) {
+            return $baseUnitNet;
+        }
+
+        return bcadd($baseUnitNet, $fee, 2);
+    }
+
+    /**
+     * The payment methods a fresh booking at `$at` is offered: the type's own
+     * list (`allowedPaymentMethods()`) before the door phase, and in it the
+     * door list when that is not empty (#823; an empty door list leaves the
+     * type's own). A type nobody pays through the platform allows nothing
+     * either way.
+     *
+     * `allowedPaymentMethods()` itself stays the type's own list: the editor
+     * reads it to show and save the type, and must not see the phase.
+     *
+     * @return list<string>
+     */
+    public function paymentMethodsAt(?CarbonInterface $at = null): array
+    {
+        if ($this->inDoorPhase($at) && $this->settlement->requestsSettlement()) {
+            $door = PaymentMethodKeys::ordered($this->door_payment_methods);
+
+            if ($door !== []) {
+                return $door;
+            }
+        }
+
+        return $this->allowedPaymentMethods();
+    }
+
+    /**
+     * The pre-selected method at `$at`. In the door phase with a door list, a
+     * default the list does not hold falls back to null — the brand's
+     * default — rather than pre-selecting a method the buyer cannot use.
+     */
+    public function defaultPaymentMethodAt(?CarbonInterface $at = null): ?string
+    {
+        $default = $this->default_payment_method;
+
+        if ($default === null || ! $this->inDoorPhase($at) || ! $this->settlement->requestsSettlement()) {
+            return $default;
+        }
+
+        $door = PaymentMethodKeys::ordered($this->door_payment_methods);
+
+        return $door === [] || in_array($default, $door, true) ? $default : null;
+    }
+
+    /**
      * The type's row grant, if it sells row tickets (#611, ADR-0090): the
      * seating grant with a row size range. A type carries at most one
      * seating grant (`GuardsSeatingGrants`).
@@ -174,6 +280,17 @@ class RegistrationType extends Model
     public function isCrewSeatType(): bool
     {
         return $this->crew_seat_resource_type_id !== null;
+    }
+
+    /**
+     * An add-on (#821): an extra such as "+1 Tisch" that grants no ticket and
+     * is booked only by somebody with an own registration of the same event
+     * (`SubmitRegistration::guardBaseRegistration()`). The shop lists it below
+     * the tickets, "my registrations" as an extra.
+     */
+    public function isAddOn(): bool
+    {
+        return $this->is_addon;
     }
 
     /** A row ticket type: one whole row per registration (ADR-0090, D-REG-27). */
@@ -388,6 +505,12 @@ class RegistrationType extends Model
             // ADR-0091: keys of `Platform\Pricing\PaymentMethodKeys`, read
             // through `allowedPaymentMethods()`.
             'payment_methods' => 'array',
+            'is_addon' => 'boolean',
+            // #823: an instant like the sales window; the fee is a decimal
+            // string, never a float.
+            'door_starts_at' => 'datetime',
+            'door_fee_net' => 'decimal:2',
+            'door_payment_methods' => 'array',
         ];
     }
 

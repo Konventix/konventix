@@ -966,3 +966,24 @@ it('sorts registration types by event ascending on request, event-less types sti
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('types.data', fn ($rows) => collect($rows)->pluck('name')->all() === ['Alpha', 'Beta', 'Yankee', 'Zulu', 'Orphan']));
 });
+
+it('refuses an add-on that grants a ticket, and keeps an add-on with only a seat (#821)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = registrationTypeEvent($brand);
+    [, $admin] = registrationTypeOperator();
+    $payload = fn (string $name, array $grants): array => [
+        'brand_id' => $brand->id, 'eventId' => $eventId, 'name' => $name, 'visibility' => 'public', 'approval' => 'none',
+        'settlement' => 'free', 'confirmationGate' => 'on_submit', 'termsDays' => 14, 'grants' => $grants, 'isAddOn' => true,
+    ];
+
+    $this->actingAs($admin)
+        ->post('http://admin.regtypes.test/admin/registration-types', $payload('Ticket extra', [['kind' => 'admission', 'role' => 'participant', 'quantity' => 1]]))
+        ->assertSessionHasErrors('isAddOn');
+
+    $this->actingAs($admin)
+        ->post('http://admin.regtypes.test/admin/registration-types', $payload('Merch extra', [['kind' => 'resource_claim', 'role' => 'mug', 'quantity' => 1]]))
+        ->assertSessionHasNoErrors();
+
+    expect(RegistrationType::withoutBrandScope()->where('name', 'Ticket extra')->exists())->toBeFalse()
+        ->and(RegistrationType::withoutBrandScope()->where('name', 'Merch extra')->value('is_addon'))->toBeTrue();
+});
