@@ -1,4 +1,9 @@
-# Konventix
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/konventix-horizontal-travertine.svg">
+    <img src="docs/assets/logo/konventix-horizontal-ink.svg" alt="Konventix" height="48">
+  </picture>
+</h1>
 
 Self-hostable event management for associations and organisers in the DACH region:
 tickets, admission, shop, seat plans, staff planning, tournaments, programme and content,
@@ -127,3 +132,7 @@ issues. External contributions require a contributor licence agreement
 Copyright © 2026 Markus Kohn. Licensed under the GNU Affero General Public License, version 3
 or later, see [LICENSE](LICENSE). Copyright is held solely by the author, which keeps dual
 licensing open (ADR-0011).
+
+The Konventix name and logo (`docs/assets/logo/`) are brand identifiers of the project and are
+not licensed under the AGPL: use them unmodified to refer to Konventix, not as the identity of a
+fork.
