@@ -54,6 +54,18 @@ jobs:
       REDIS_HOST: 127.0.0.1
 
     steps:
+      # The suite takes more locks in one transaction than Postgres' default
+      # of 64 allows, and fails with "out of shared memory" by the thousand.
+      # .gitlab-ci.yml and compose.yaml start the server with the same value;
+      # a service container takes no command, so it is set and restarted here.
+      - name: Raise the Postgres lock limit
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" psql -U konventix -d testing -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart "$POSTGRES_CONTAINER"
+          until docker exec "$POSTGRES_CONTAINER" pg_isready -U konventix -d testing; do sleep 1; done
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
