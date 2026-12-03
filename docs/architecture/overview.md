@@ -11,8 +11,8 @@ tournament systems.
 
 ## Operator → Brand → Event model
 
-- **Operator**: the legal entity running the instance (initially Musterverein
-  e.V.). Exactly one per instance today, but operator data lives in database
+- **Operator**: the legal entity running the instance (initially a single
+  non-profit association). Exactly one per instance today, but operator data lives in database
   rows, not config, to keep multi-operator possible later (ADR-0001).
 - **Brand**: a public identity with its own domain(s), theme, content, and
   module activation set (e.g. sxlan.de, second-brand.example).

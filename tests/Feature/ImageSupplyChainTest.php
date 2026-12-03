@@ -32,13 +32,21 @@ it('pins the node image by digest', function (): void {
  * 0.24.0 spec §7: `1-php8.5-bookworm` moved under every build, and the
  * toolchain stage — the CI image — moved with it. An exact release and its
  * digest, the same convention as NODE_IMAGE, on the same Debian release.
- * Since 2026-11-19 our own build (konventix/php-base), not dunglas'.
+ * Since 2026-11-19 the pipeline builds from our own base (konventix/php-base),
+ * not dunglas'. Since 2026-12-03 that pin lives in .gitlab-ci.yml, passed to
+ * every build as `--build-arg PHP_IMAGE`, and the Dockerfile's default is the
+ * public dunglas image of the same PHP release, pinned the same way, so that
+ * a build outside the pipeline needs no access to our registry.
  */
 it('pins the frankenphp base image to an exact release and digest', function (): void {
     $dockerfile = (string) file_get_contents(base_path('Dockerfile'));
+    $pipeline = (string) file_get_contents(base_path('.gitlab-ci.yml'));
 
-    expect($dockerfile)->toMatch('/^ARG PHP_IMAGE=registry\.example\.org\/konventix\/php-base:\d+\.\d+\.\d+-frankenphp\d+\.\d+\.\d+-bookworm(?:-r\d+)?@sha256:[0-9a-f]{64}$/m')
-        ->and($dockerfile)->toMatch('/^ARG NODE_IMAGE=node:[^\s]*-bookworm-slim@/m');
+    expect($dockerfile)->toMatch('/^ARG PHP_IMAGE=dunglas\/frankenphp:\d+\.\d+\.\d+-php\d+\.\d+\.\d+-bookworm@sha256:[0-9a-f]{64}$/m')
+        ->and($dockerfile)->toMatch('/^ARG NODE_IMAGE=node:[^\s]*-bookworm-slim@/m')
+        ->and($pipeline)->toMatch('/^  PHP_IMAGE: \$CI_REGISTRY\/konventix\/php-base:\d+\.\d+\.\d+-frankenphp\d+\.\d+\.\d+-bookworm(?:-r\d+)?@sha256:[0-9a-f]{64}$/m')
+        // No build of the pipeline may fall back to the Dockerfile's default.
+        ->and(substr_count($pipeline, 'docker buildx build'))->toBe(substr_count($pipeline, '--build-arg "PHP_IMAGE=$PHP_IMAGE"'));
 });
 
 /**

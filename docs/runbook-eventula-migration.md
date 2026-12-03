@@ -283,7 +283,7 @@ psq -c "select capture_context, count(*) from consents group by 1;"
 ### 2.1 §19-Schalter des Betreibers prüfen
 
 Eventulas Preise sind Endpreise. Konventix deklariert `unitAmountNet` und
-lässt Commerce die Steuer rechnen (ADR-0017). Der Musterverein e. V. ist
+lässt Commerce die Steuer rechnen (ADR-0017). Der Betreiberverein ist
 Kleinunternehmer nach §19 UStG (Entscheidung 22.09.2026), also trägt die
 Rechnung keine Umsatzsteuerzeile und der Eventula-Preis geht unverändert
 durch — 45,00 deklariert, 45,00 bezahlt.

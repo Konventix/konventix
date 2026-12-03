@@ -40,8 +40,9 @@ Each module has a short introduction for organisers:
 
 PHP 8.5, Laravel 13, Inertia 3, Vue 3, TypeScript, Tailwind CSS 4 · PostgreSQL, Redis
 (Valkey in production) · Octane on FrankenPHP, Horizon, Reverb · Pest, PHPStan, Pint,
-Vitest, ESLint, Prettier. It ships as one container image, deployed with the Helm chart in
-the `konventix-helm` repository.
+Vitest, ESLint, Prettier. It ships as one container image, deployed with a Helm chart. The
+chart lives in a repository of its own that is not public yet; what it has to provide is in
+[docs/helm-chart-requirements.md](docs/helm-chart-requirements.md).
 
 ## Getting started
 
@@ -116,16 +117,16 @@ the reasons in [docs/architecture/](docs/architecture/) and the ADRs.
 | Architecture | [overview](docs/architecture/overview.md), [module map](docs/architecture/module-map.md), [theming](docs/architecture/theming.md) |
 | Decisions | [ADRs](docs/decisions/), [decision log](docs/inventory/decision-log.md) |
 | Operations | [operations](docs/operations.md), [restore](docs/restore.md), [acceptance runbook](docs/runbook-acceptance.md) |
-| Deployment | the `konventix-helm` chart, [chart requirements](docs/helm-chart-requirements.md) |
+| Deployment | [chart requirements](docs/helm-chart-requirements.md) |
 | API | [OpenAPI](docs/api/openapi.json), served by an instance at `/v1/openapi.json` |
 | Development | [docs/development.md](docs/development.md) |
 
 ## Contributing
 
-Branch from `develop` and open a merge request into `develop`. Each module's `SPEC.md` says
-what it does and its `TODO.md` what is open; open work is tracked in the project's GitLab
-issues. External contributions require a contributor licence agreement
-([ADR-0011](docs/decisions/0011-agpl-open-core.md)).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Each module's `SPEC.md` says what it does and its
+`TODO.md` what is open. Code contributions require a contributor licence agreement
+([ADR-0011](docs/decisions/0011-agpl-open-core.md)). Report security problems privately, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -9,7 +9,7 @@ European Accessibility Act, in force since 28 June 2025) covers consumer
 services in e-commerce, which a ticket shop is. It exempts micro-enterprises
 that provide services — § 3 Abs. 3 with § 2 Nr. 17: fewer than ten employees
 and at most two million euros of turnover or balance-sheet total — regardless
-of legal form. The first operator, Musterverein e.V., is far below both
+of legal form. The first operator, a non-profit association, is far below both
 thresholds (GitLab #65 records the check), so it owes neither WCAG conformance
 nor the accessibility information of § 14 and Anlage 3.
 

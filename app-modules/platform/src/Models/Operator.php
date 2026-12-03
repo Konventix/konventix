@@ -14,7 +14,7 @@ use Konventix\Platform\Database\Factories\OperatorFactory;
 
 /**
  * The legal entity running this instance (ADR-0001). Exactly one row today —
- * initially Musterverein e.V. — but a row rather than config, so a future
+ * initially one non-profit association — but a row rather than config, so a future
  * multi-operator mode needs no schema archaeology.
  *
  * Identity, contact, and the operator's *legal* invoicing identity: postal

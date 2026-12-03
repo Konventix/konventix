@@ -20,11 +20,15 @@
 # diffs the result against the dunglas image this line pinned before
 # (dunglas/frankenphp:1.13.1-php8.5.12-bookworm@sha256:0e36938e...). A PHP
 # bump is PHP_VERSION and PHP_SHA256 there, one pipeline, then tag and digest
-# here from its PUBLISHED line.
+# in .gitlab-ci.yml (`PHP_IMAGE`) from its PUBLISHED line.
 # 2026-11-19: PHP 8.5.13, the security release of the same day (CVE-2026-129474
 # and 16 more), built by konventix/php-base pipeline 4758 an hour after
 # php.net published it.
-ARG PHP_IMAGE=registry.example.org/konventix/php-base:8.5.13-frankenphp1.13.1-bookworm@sha256:066c7a4c7a5006566b06d6f5edf48a62b80c8ca0d263472debd6a04d1e91c3d5
+# 2026-12-03: the default below is the public dunglas image of the same PHP
+# release, so that `docker build .` works without access to our registry. The
+# pipeline does not build from it: .gitlab-ci.yml passes our own base as
+# `--build-arg PHP_IMAGE`, pinned there by tag and digest. Bump both together.
+ARG PHP_IMAGE=dunglas/frankenphp:1.14.0-php8.5.13-bookworm@sha256:584ba154d93a5fa5d4e24fdd5ded41cfe2f103d577802787fb71c197d582851d
 
 # Node for the Vite build, taken from the official image and pinned to a
 # digest (#255). It used to be `curl -fsSL https://deb.nodesource.com/... |
