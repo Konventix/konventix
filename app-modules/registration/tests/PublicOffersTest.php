@@ -388,6 +388,8 @@ it('offers a public registration type on the shop, named by its event', function
 });
 
 it('keeps a type whose sale is over off the shop and announces one whose sale is ahead', function (): void {
+    // Before Late Bird's sales start: the shop reads the clock, and that day has passed.
+    $this->travelTo(Carbon::parse('2026-11-20 10:00:00'));
     $brand = $this->withBrand();
 
     $event = Event::factory()->published()->create();
