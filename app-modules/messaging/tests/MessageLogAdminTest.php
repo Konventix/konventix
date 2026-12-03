@@ -183,7 +183,8 @@ it('shows the recipient\'s username on a row of the list (#788)', function (): v
         ->assertOk()
         ->viewData('page')['props']['messages']['data'])->pluck('recipientUsername', 'recipientEmail')->all();
 
-    expect($rows)->toBe(['ada@example.test' => 'countess', 'bare@example.test' => null]);
+    // Both rows are written in the same instant, so the list's order between them is not fixed.
+    expect($rows)->toEqual(['ada@example.test' => 'countess', 'bare@example.test' => null]);
 });
 
 it('does not resolve a person outside the viewer\'s brands when searching', function (): void {
