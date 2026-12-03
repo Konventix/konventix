@@ -4300,7 +4300,7 @@ shows the open disputes per brand over time.
 
 A brand has had at least one competition-board block stalled for 45 minutes: open matches, no pause in force, and no result for one and a half times the current round's turnaround (competition board design §5.3, §9.5). Somebody is not playing — they are in another competition, at a programme item, asleep or gone.
 
-Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result.
+Open the competition board in the console (`/admin/competitions/board`), find the block with the *Stalled* badge, open it and read the People tab: it names who is live or due elsewhere. The Call-to-play tab sends the sides a notice (at most one per round every 15 minutes). The gauge is refreshed by `competition:board-tick` every five minutes, so the alert clears within one tick of the next result. Once the event is over or has nothing left to play the tick stops writing, the reading expires after 15 minutes and the gauge answers zero for the brand, so the alert cannot outlive the event.
 
 ### KonventixGameOpsProvisioningFailing
 

@@ -31,15 +31,22 @@ use Spatie\Prometheus\Facades\Prometheus;
  * `KonventixCompetitionDisputeWaiting` firing forever.
  *
  * The board gauges (`competition_slack_minutes`,
- * `competition_stages_stalled`) are the one exception: they read
- * `BoardCache::gaugeSnapshot()`, the per-event reading
- * `competition:board-tick` writes every five minutes under its own cache
- * key — never the board cache itself, which `RefreshBoard` forgets on every
- * result, pause and reschedule (ruling P2, Task 24). An event with no
- * snapshot yet contributes no row (an expired one leaves the registry's last
- * values frozen; the scheduler heartbeat is the detector): a
- * scrape never builds a projection (`.ai/rules/observability.md`), so there
- * is nothing to answer with.
+ * `competition_stages_stalled`) read `BoardCache::gaugeSnapshot()`, the
+ * per-event reading `competition:board-tick` writes every five minutes under
+ * its own cache key — never the board cache itself, which `RefreshBoard`
+ * forgets on every result, pause and reschedule (ruling P2, Task 24). A
+ * scrape never builds a projection (`.ai/rules/observability.md`).
+ *
+ * `competition_stages_stalled` follows the zero-row rule all the same: the
+ * tick stops writing once an event is over or has nothing left to play, the
+ * reading expires, and a gauge that then returned no row would leave the
+ * event's last count standing — `KonventixCompetitionStagesStalled` kept
+ * firing for weeks after the event that way. Every brand gets a row; events
+ * with a live reading add to it.
+ *
+ * `competition_slack_minutes` is labelled per competition and has no zero
+ * that would be true, so an event with no reading contributes no row there
+ * and its last values stay frozen in the registry. Nothing alerts on it.
  */
 final class CompetitionGauges implements Collector
 {
@@ -121,11 +128,7 @@ final class CompetitionGauges implements Collector
                     ->all(),
             ),
             'competition_slack_minutes' => $slack,
-            'competition_stages_stalled' => array_map(
-                static fn (string $slug, int $count): array => [(float) $count, [$slug]],
-                array_keys($stalled),
-                $stalled,
-            ),
+            'competition_stages_stalled' => $this->perSlug($stalled),
         ];
     }
 
@@ -144,6 +147,25 @@ final class CompetitionGauges implements Collector
         }
 
         return $rows;
+    }
+
+    /**
+     * One row per brand, zero where no event of the brand has a reading.
+     *
+     * @param  array<string, int>  $counts  brand slug => count
+     * @return list<array{0: float, 1: list<string>}>
+     */
+    private function perSlug(array $counts): array
+    {
+        foreach (Brand::query()->pluck('slug') as $slug) {
+            $counts[(string) $slug] ??= 0;
+        }
+
+        return array_map(
+            static fn (string $slug, int $count): array => [(float) $count, [$slug]],
+            array_map(strval(...), array_keys($counts)),
+            array_values($counts),
+        );
     }
 
     /**
