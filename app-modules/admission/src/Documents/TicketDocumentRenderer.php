@@ -12,6 +12,7 @@ use Konventix\Admission\Models\Person;
 use Konventix\Admission\Support\SeatWording;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Admission\Support\TicketSeats;
+use Konventix\Admission\Support\TicketSerial;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Documents\DocumentWatermark;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -262,6 +263,9 @@ final class TicketDocumentRenderer
             'entryConditions' => $this->entryConditionLinesFor($admission),
             'banner' => $banner,
             'doorCode' => TicketReference::of($admission->id),
+            // The collector number (#824): "SX32 · Nr. 0042", worded here
+            // inside the page's locale window; null prints nothing.
+            'serialLabel' => TicketSerial::label($admission->serial, $event?->slug),
             'qr' => $this->qr->dataUri($this->issueAdmissionToken->current($admission)),
             'operatorLegalName' => $operatorLegalName,
             'brandName' => $brand?->name,

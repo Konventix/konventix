@@ -17,6 +17,7 @@ import OfferPrice from './OfferPrice.vue';
 function mountPrice(
     endPrice: Partial<Konventix.Platform.Data.EndPriceData> | null,
     display: 'gross' | 'net' = 'gross',
+    door: Konventix.Registration.Data.DoorPhaseData | null = null,
 ) {
     return mount(OfferPrice, {
         props: {
@@ -24,6 +25,7 @@ function mountPrice(
                 unitAmountNet: '15',
                 display,
             } as Konventix.Registration.Data.PriceDeclarationData,
+            door,
             endPrice:
                 endPrice === null
                     ? null
@@ -36,7 +38,16 @@ function mountPrice(
                           ...endPrice,
                       } as Konventix.Platform.Data.EndPriceData),
         },
-        global: { mocks: { $t: (key: string) => key } },
+        global: {
+            mocks: {
+                $t: (key: string, replace?: Record<string, string>) =>
+                    Object.entries(replace ?? {}).reduce(
+                        (text, [name, value]) =>
+                            text.replace(`:${name}`, value),
+                        key,
+                    ),
+            },
+        },
     });
 }
 
@@ -66,5 +77,62 @@ describe('OfferPrice', () => {
 
     it('prints the declared net amount with cents when no end price is known', () => {
         expect(shown(mountPrice(null))).toBe('15,00 excl. VAT');
+    });
+
+    describe('door phase (#823)', () => {
+        const fee = {
+            unitAmountNet: '10.00',
+            unitAmountGross: '11.90',
+            taxRate: '19.00',
+            currency: 'EUR',
+            smallBusinessScheme: false,
+        };
+
+        function door(inPhase: boolean) {
+            return {
+                startsAt: '2027-11-20T20:00:00+00:00',
+                feeNet: '10.00',
+                inPhase,
+                feeEndPrice: fee,
+            } as Konventix.Registration.Data.DoorPhaseData;
+        }
+
+        it('announces the fee in the display basis of the price before the phase', () => {
+            const wrapper = mountPrice(
+                { smallBusinessScheme: false, unitAmountGross: '53.55' },
+                'gross',
+                door(false),
+            );
+
+            expect(shown(wrapper)).toContain('From ');
+            expect(shown(wrapper)).toContain('door sale: +11,90');
+            expect(shown(wrapper)).not.toContain('incl. 11,90');
+        });
+
+        it('says what the amount includes in the phase', () => {
+            const wrapper = mountPrice(
+                { smallBusinessScheme: false },
+                'net',
+                door(true),
+            );
+
+            expect(shown(wrapper)).toContain('incl. 10,00');
+            expect(shown(wrapper)).toContain('door fee');
+        });
+
+        it('prints the declared net fee when no end price exists', () => {
+            const wrapper = mountPrice(null, 'net', {
+                ...door(false),
+                feeEndPrice: null,
+            });
+
+            expect(shown(wrapper)).toContain('+10,00');
+        });
+
+        it('prints nothing extra without a door phase', () => {
+            expect(
+                mountPrice({}).find('[data-test="door-phase-note"]').exists(),
+            ).toBe(false);
+        });
     });
 });

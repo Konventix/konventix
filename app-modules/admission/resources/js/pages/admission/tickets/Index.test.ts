@@ -50,6 +50,7 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
         state: 'issued',
         holderUsername: null,
         assignable: false,
+        serialLabel: null,
         ...overrides,
     };
 }

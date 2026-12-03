@@ -13,6 +13,7 @@ use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
 use Konventix\Registration\Coupons\RegistrationCouponCodes;
+use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\WaitlistState;
 use Konventix\Registration\Events\WaitlistEntryQueued;
@@ -108,7 +109,15 @@ final class JoinWaitlist implements AuthorizesRows, AuthorizingAction
                 // Null for a `free` type, which has no price at all rather
                 // than a zero one (ADR-0017) — `RequestSettlement` never
                 // runs for it.
-                'price_declaration' => $registrationType->price_declaration,
+                //
+                // In the door phase (#823) it is the price the person saw —
+                // fee included — and the conversion keeps promising exactly
+                // that, never adding the fee on top.
+                'price_declaration' => $registrationType->price_declaration === null ? null : new PriceDeclarationData(
+                    $registrationType->unitAmountNetAt($registrationType->price_declaration->unitAmountNet),
+                    $registrationType->price_declaration->taxClass,
+                    $registrationType->price_declaration->display,
+                ),
                 'queued_at' => now(),
             ]);
 

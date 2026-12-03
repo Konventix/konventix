@@ -420,5 +420,21 @@
     "Extra: only together with your own ticket for this event.": "Extra: nur zusammen mit deinem eigenen Ticket für dieses Event.",
     "Extra to your registration": "Extra zu deiner Anmeldung",
     "Add-on to a registration": "Zusatzoption zu einer Anmeldung",
-    "For extras such as an extra table: no ticket of its own, booked only by somebody with an own registration of this event, and listed below the tickets as an extra.": "Für Extras wie einen Zusatztisch: kein eigenes Ticket, nur buchbar mit einer eigenen Anmeldung für dieses Event, und unter den Tickets als Extra gelistet."
+    "For extras such as an extra table: no ticket of its own, booked only by somebody with an own registration of this event, and listed below the tickets as an extra.": "Für Extras wie einen Zusatztisch: kein eigenes Ticket, nur buchbar mit einer eigenen Anmeldung für dieses Event, und unter den Tickets als Extra gelistet.",
+    ":name (incl. :fee door fee)": ":name (inkl. :fee Abendkassen-Gebühr)",
+    "incl. :fee door fee": "inkl. :fee Abendkassen-Gebühr",
+    "From :date door sale: +:fee": "Ab :date Abendkasse: +:fee",
+    "A door fee needs a type that asks for payment and carries a price.": "Eine Abendkassen-Gebühr braucht einen Typ, der eine Zahlung verlangt und einen Preis hat.",
+    "Payment methods for the door phase need a type that asks for payment.": "Zahlungsarten für die Abendkasse brauchen einen Typ, der eine Zahlung verlangt.",
+    "The door phase offers payment accounts only, not invoice.": "Die Abendkasse bietet nur Zahlungskonten an, keine Rechnung.",
+    "A type that is paid by invoice only has no door payment methods.": "Ein Typ, der nur per Rechnung bezahlt wird, hat keine Zahlungsarten für die Abendkasse.",
+    "The door phase must start before the sales window ends.": "Die Abendkasse muss beginnen, bevor der Verkauf endet.",
+    "Door sale": "Abendkasse",
+    "From this moment on, new bookings pay the fee and see only the payment methods ticked here. Bookings made before keep their price. Leave the start empty for no door sale.": "Ab diesem Zeitpunkt zahlen neue Buchungen die Gebühr und sehen nur die hier angekreuzten Zahlungsarten. Frühere Buchungen behalten ihren Preis. Lass den Beginn leer, wenn es keine Abendkasse gibt.",
+    "Door sale starts": "Abendkasse beginnt",
+    "Must be before the sale ends. Before it, the offer announces the door fee.": "Muss vor dem Ende des Verkaufs liegen. Davor kündigt das Angebot die Abendkassen-Gebühr an.",
+    "Door fee per unit": "Abendkassen-Gebühr je Einheit",
+    "Net, added to the price per unit; the price display and the tax class of the type apply.": "Netto, zum Preis je Einheit addiert; Preisanzeige und Steuerklasse des Typs gelten.",
+    "Payment methods at the door": "Zahlungsarten an der Abendkasse",
+    "Nothing ticked keeps the methods of the type during the door sale.": "Ohne Haken bleiben die Zahlungsarten des Typs auch an der Abendkasse."
 }

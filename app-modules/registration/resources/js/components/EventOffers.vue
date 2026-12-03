@@ -138,6 +138,7 @@ const OFFER_PRICE = 'text-sm text-text-muted sm:max-w-[45%] sm:text-right';
                             <OfferPrice
                                 :price="offer.price"
                                 :end-price="offer.endPrice"
+                                :door="offer.door"
                                 :class="OFFER_PRICE"
                             />
                         </span>
@@ -180,6 +181,7 @@ const OFFER_PRICE = 'text-sm text-text-muted sm:max-w-[45%] sm:text-right';
                             <OfferPrice
                                 :price="offer.price"
                                 :end-price="offer.endPrice"
+                                :door="offer.door"
                                 :class="OFFER_PRICE"
                             />
                         </span>

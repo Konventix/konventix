@@ -63,6 +63,8 @@ final class AttendeeRowData extends Data
         public readonly bool $canCheckOut,
         #[DataCollectionOf(DoorCheckData::class)]
         public readonly array $owedDoorChecks,
+        /** The ticket's running number among the event's tickets (#824); null for a ticket issued before numbering. */
+        public readonly ?int $serial = null,
     ) {}
 
     /**
@@ -151,6 +153,7 @@ final class AttendeeRowData extends Data
             canCheckIn: $actions['canCheckIn'],
             canCheckOut: $actions['canCheckOut'],
             owedDoorChecks: $actions['owedDoorChecks'],
+            serial: $admission->serial,
         );
     }
 

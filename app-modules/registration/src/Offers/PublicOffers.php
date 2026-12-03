@@ -50,8 +50,9 @@ final class PublicOffers
 
     /**
      * How long a cached rendering of these offers stays right: the seconds
-     * to the next sale START or END among them (an announced type goes on
-     * sale, an offered one goes off), capped at `$maxSeconds`, never below 1.
+     * to the next sale START or END, or door phase START, among them (an
+     * announced type goes on sale, an offered one goes off, one in the
+     * normal phase turns to the Abendkasse price), capped at `$maxSeconds`, never below 1.
      * The one sales-boundary TTL for every cached view of offers (0.24.2:
      * the shop slot, the landing page, the `tickets-for-event` block).
      *
@@ -63,7 +64,9 @@ final class PublicOffers
         $next = null;
 
         foreach ($types as $type) {
-            foreach ([$type->sales_start, $type->sales_end] as $boundary) {
+            // The door phase starts a new price and new payment methods, so
+            // its start is a boundary like the sales window's (#823).
+            foreach ([$type->sales_start, $type->sales_end, $type->door_starts_at] as $boundary) {
                 if ($boundary !== null && $boundary->greaterThan($now) && ($next === null || $boundary->lessThan($next))) {
                     $next = $boundary;
                 }
@@ -145,13 +148,16 @@ final class PublicOffers
      */
     private static function dataFor(array $types): array
     {
+        $prices = self::endPricesWithDoorFeeFor($types);
+
         return array_map(
-            fn (RegistrationType $type, ?EndPriceData $endPrice): PublicOfferData => PublicOfferData::ofType(
+            fn (RegistrationType $type, int $index): PublicOfferData => PublicOfferData::ofType(
                 $type,
-                endPrice: $endPrice,
+                endPrice: $prices['current'][$index],
+                doorFeeEndPrice: $prices['doorFee'][$index],
             ),
             $types,
-            self::endPricesFor($types),
+            array_keys($types),
         );
     }
 
@@ -185,14 +191,34 @@ final class PublicOffers
      */
     public static function endPricesFor(array $types): array
     {
-        /** @var list<EndPriceData|null> $endPrices */
-        $endPrices = array_fill(0, count($types), null);
+        return self::endPricesWithDoorFeeFor($types)['current'];
+    }
+
+    /**
+     * {@see self::endPricesFor()} and, beside it, what each type's door fee
+     * costs on its own (#823): the same calculator pass, so the fee a page
+     * names ("Ab 22:00 Abendkasse: +11,90 €") is in the display basis of the
+     * price next to it, computed by Commerce and not by the browser.
+     *
+     * `current` is the price a fresh booking pays *now*: in the door phase the
+     * base plus the fee, otherwise the base. `doorFee` is null for a type with
+     * no door fee, and for one whose fee could not be priced.
+     *
+     * @param  list<RegistrationType>  $types
+     * @return array{current: list<EndPriceData|null>, doorFee: list<EndPriceData|null>}
+     */
+    public static function endPricesWithDoorFeeFor(array $types): array
+    {
+        /** @var list<EndPriceData|null> $current */
+        $current = array_fill(0, count($types), null);
+        /** @var list<EndPriceData|null> $doorFee */
+        $doorFee = array_fill(0, count($types), null);
 
         if ($types === [] || ! app()->bound(EndPriceCalculator::class)) {
-            return $endPrices;
+            return ['current' => $current, 'doorFee' => $doorFee];
         }
 
-        /** @var list<int> $positions */
+        /** @var list<array{index: int, fee: bool}> $positions */
         $positions = [];
         /** @var list<array{unitAmountNet: string, taxClass: string}> $lines */
         $lines = [];
@@ -206,25 +232,36 @@ final class PublicOffers
                 continue;
             }
 
-            $positions[] = $index;
+            $positions[] = ['index' => $index, 'fee' => false];
             $lines[] = [
-                'unitAmountNet' => $declaration->unitAmountNet,
+                'unitAmountNet' => $type->unitAmountNetAt($declaration->unitAmountNet),
                 'taxClass' => $declaration->taxClass->value,
             ];
+
+            $fee = $type->door_starts_at !== null ? $type->doorFeeNet() : null;
+
+            if ($fee !== null) {
+                $positions[] = ['index' => $index, 'fee' => true];
+                $lines[] = ['unitAmountNet' => $fee, 'taxClass' => $declaration->taxClass->value];
+            }
         }
 
         if ($lines === []) {
-            return $endPrices;
+            return ['current' => $current, 'doorFee' => $doorFee];
         }
 
         // Every type in one list belongs to the brand the request resolved
         // (`BelongsToBrand`'s global scope), so the first one names it.
         $answers = app(EndPriceCalculator::class)->endPricesFor($types[0]->brand_id, $lines);
 
-        foreach ($positions as $position => $index) {
-            $endPrices[$index] = $answers[$position] ?? null;
+        foreach ($positions as $position => $slot) {
+            if ($slot['fee']) {
+                $doorFee[$slot['index']] = $answers[$position] ?? null;
+            } else {
+                $current[$slot['index']] = $answers[$position] ?? null;
+            }
         }
 
-        return array_values($endPrices);
+        return ['current' => array_values($current), 'doorFee' => array_values($doorFee)];
     }
 }

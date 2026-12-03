@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -105,6 +106,8 @@ it('counts a published shift without roles as a gap, never as full', function ()
 });
 
 it('derives coverage full, pending, gap, draft and cancelled and sums the summary over live shifts only', function (): void {
+    // Before the first shift: the summary's next shift reads the clock, and the event day has passed (SX31).
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     $brand = $this->withBrand();
     $this->activateModule('staffing', $brand);
     [$operator, $admin] = staffingConsoleOperator($brand);

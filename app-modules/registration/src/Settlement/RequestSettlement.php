@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Settlement;
 
+use Konventix\Platform\Locales\Locales;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
+use NumberFormatter;
 use RuntimeException;
 
 /**
@@ -59,6 +62,20 @@ use RuntimeException;
  * (D-0.8.2-2, #8). Null — every other caller, and any entry queued before
  * the column existed — reads the type's current declaration, which is what
  * this Action always did.
+ *
+ * `$withDoorFee` opts the request into the type's door phase (#823,
+ * "Abendkasse"), and has exactly one caller: a fresh submission — the
+ * `SubmitRegistration` that a person buying now runs, directly or through the
+ * `ConfirmRegistration` it calls for an `on_submit` gate. When the phase has
+ * started, the default line's per-unit net is the base plus the fee and its
+ * label says so ("Standard (inkl. 10,00 € Abendkassen-Gebühr)"), and the
+ * payment methods and default sent are the door phase's. Commerce folds a
+ * registration's lines into one cart line with the first line's label, so the
+ * fee rides *in* the line rather than as a line of its own. Every other
+ * caller keeps what the registrant was promised or already holds: a waitlist
+ * conversion its pinned price, an amendment its delta, a confirmation after
+ * approval and a renewed request the type's normal terms. Overridden
+ * `$lines` are never touched by it.
  *
  * ### Why the tax *class* is pinned with the amount, not re-read
  *
@@ -116,6 +133,7 @@ final class RequestSettlement
         bool $enforcesSalesWindow = false,
         ?PriceDeclarationData $price = null,
         bool $payAgain = false,
+        bool $withDoorFee = false,
     ): void {
         $price ??= $registrationType->price_declaration;
 
@@ -128,7 +146,12 @@ final class RequestSettlement
             ));
         }
 
-        $paymentMethods = $registrationType->allowedPaymentMethods();
+        // #823: the door phase, for a fresh submission only. `$at` is read
+        // once so the price, the label and the methods agree on one instant.
+        $at = $withDoorFee ? now() : null;
+        $doorFee = $at !== null && $registrationType->inDoorPhase($at) ? $registrationType->doorFeeNet() : null;
+        $paymentMethods = $at === null ? $registrationType->allowedPaymentMethods() : $registrationType->paymentMethodsAt($at);
+        $defaultPaymentMethod = $at === null ? $registrationType->default_payment_method : $registrationType->defaultPaymentMethodAt($at);
 
         event(new RegistrationSettlementRequested(
             registrationId: $registration->id,
@@ -149,9 +172,9 @@ final class RequestSettlement
             ],
             lines: $lines ?? [
                 [
-                    'label' => $registrationType->name,
+                    'label' => $doorFee === null ? $registrationType->name : $this->doorFeeLabel($registrationType, $registration, $doorFee),
                     'quantity' => $registration->quantity,
-                    'unit_amount_net' => $price->unitAmountNet,
+                    'unit_amount_net' => $doorFee === null ? $price->unitAmountNet : bcadd($price->unitAmountNet, $doorFee, 2),
                     'tax_class' => $price->taxClass->value,
                 ],
             ],
@@ -183,8 +206,30 @@ final class RequestSettlement
             // every account the brand offers — travels as null, "no
             // narrowing".
             paymentMethods: $paymentMethods === [] ? null : $paymentMethods,
-            defaultPaymentMethod: $registrationType->default_payment_method,
+            defaultPaymentMethod: $defaultPaymentMethod,
         ));
+    }
+
+    /**
+     * The line label of a booking in the door phase (#823): the type's name
+     * and the fee it includes, the fee written the way the app writes money
+     * in the current language ("10,00 €" in German) and in the brand's
+     * currency. Commerce keeps the first line's label for the cart line, so
+     * this is the one place the buyer reads what the extra is.
+     *
+     * @param  numeric-string  $fee
+     */
+    private function doorFeeLabel(RegistrationType $registrationType, Registration $registration, string $fee): string
+    {
+        $currency = Brand::query()->whereKey($registration->brand_id)->value('currency');
+        $currency = is_string($currency) && $currency !== '' ? $currency : 'EUR';
+        $formatter = new NumberFormatter(app(Locales::class)->base(app()->getLocale()), NumberFormatter::CURRENCY);
+        $formatted = $formatter->formatCurrency((float) $fee, $currency);
+
+        return __(':name (incl. :fee door fee)', [
+            'name' => $registrationType->name,
+            'fee' => $formatted === false ? $fee.' '.$currency : $formatted,
+        ]);
     }
 
     /**

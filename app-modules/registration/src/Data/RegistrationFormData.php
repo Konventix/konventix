@@ -79,6 +79,12 @@ final class RegistrationFormData extends Data
          * `maxQuantity`.
          */
         public readonly bool $rowSoldOut = false,
+
+        /**
+         * The door phase (#823): in it `price` and `endPrice` above include
+         * the fee; `pageProps()` keeps the cached entry only until it starts.
+         */
+        public readonly ?DoorPhaseData $door = null,
     ) {}
 
     public static function fromModel(RegistrationType $registrationType): self
@@ -89,6 +95,9 @@ final class RegistrationFormData extends Data
                 ->whereKey($registrationType->alternative_registration_type_id)
                 ->first();
 
+        $declaration = $registrationType->price_declaration;
+        $endPrices = PublicOffers::endPricesWithDoorFeeFor([$registrationType]);
+
         return new self(
             registrationTypeId: $registrationType->id,
             eventId: $registrationType->event_id,
@@ -96,8 +105,13 @@ final class RegistrationFormData extends Data
             settlement: $registrationType->settlement->value,
             confirmationGate: $registrationType->confirmation_gate->value,
             // The declared price is an intention, not a guarantee (ADR-0017):
-            // the invoice's actual treatment is resolved by Commerce.
-            price: $registrationType->price_declaration,
+            // the invoice's actual treatment is resolved by Commerce. In the
+            // door phase (#823) it is what a booking costs now, fee included.
+            price: $declaration === null ? null : new PriceDeclarationData(
+                $registrationType->unitAmountNetAt($declaration->unitAmountNet),
+                $declaration->taxClass,
+                $declaration->display,
+            ),
             // Through the same helper the landing page and `/shop` use, so
             // the three surfaces cannot print three different amounts for
             // one type — a batch of one. It resolves the calculator at call
@@ -105,7 +119,7 @@ final class RegistrationFormData extends Data
             // already the page's own read of the type (see
             // `maxQuantityFor()` below), and a constructor-injected
             // calculator would pin Commerce into every caller.
-            endPrice: PublicOffers::endPricesFor([$registrationType])[0],
+            endPrice: $endPrices['current'][0],
             termsDays: $registrationType->terms_days,
             maxQuantity: self::maxQuantityFor($registrationType),
             // Ordered by the pivot's `position` (the relation orders
@@ -120,6 +134,7 @@ final class RegistrationFormData extends Data
             alternativeRegistrationTypeId: $alternative?->getKey(),
             alternativeRegistrationTypeName: $alternative?->name,
             rowSoldOut: self::rowSoldOutFor($registrationType),
+            door: DoorPhaseData::ofType($registrationType, $endPrices['doorFee'][0]),
         );
     }
 
@@ -138,6 +153,9 @@ final class RegistrationFormData extends Data
             RegistrationFormCache::scopeFor((string) $registrationType->event_id),
             'form:'.$registrationType->getKey().':'.app()->getLocale(),
             fn (): array => self::fromModel($registrationType)->toArray(),
+            // The entry holds a price: it must not outlive the door phase's
+            // start (#823). Nothing else on it is time-bound.
+            static fn (): int => PublicOffers::ttlFor([$registrationType]),
         );
 
         $props['maxQuantity'] = self::maxQuantityFor($registrationType);
