@@ -25,12 +25,17 @@ use Symfony\Component\HttpFoundation\Response;
  * its allowance is refused BEFORE the token is looked at (#383, the same
  * `api-auth-failures:<ip>` bucket as the token API). Only failures count, so a
  * correct client is never throttled by this.
+ *
+ * The verifier is resolved when a token is actually checked, never in a
+ * constructor: the kernel instantiates every middleware of the matched route
+ * again to terminate it, also when `mcp-host` already answered 404. On an
+ * instance without MCP (no Passport keys) that built the resource server,
+ * threw `Invalid key supplied` after the response and logged an error for
+ * every stray `POST /mcp`.
  */
 final class AuthenticateMcpToken
 {
     public const string PRINCIPAL = 'konventix.mcp.principal';
-
-    public function __construct(private readonly McpTokenVerifier $verifier) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -43,7 +48,7 @@ final class AuthenticateMcpToken
         }
 
         $operator = app(OperatorContext::class)->current();
-        $principal = $operator === null || ($request->bearerToken() ?? '') === '' ? null : $this->verifier->verify($request, $operator);
+        $principal = $operator === null || ($request->bearerToken() ?? '') === '' ? null : app(McpTokenVerifier::class)->verify($request, $operator);
 
         if (! $principal instanceof McpPrincipal) {
             RateLimiter::hit($failuresKey, 60);

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Exceptions;
 use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -26,6 +27,21 @@ it('answers nothing on a host that is not an MCP host', function (string $url): 
 
     $this->postJson($url, [])->assertNotFound();
 })->with(['unknown host' => 'https://nothing.test/mcp', 'console host' => 'https://admin.mcp.test/mcp', 'brand-less localhost' => 'http://localhost/mcp']);
+
+/*
+ * Production 0.45.23: an instance without MCP has no Passport keys. The 404
+ * was right, but terminating the route's middleware built the token verifier
+ * and logged `Invalid key supplied` for every stray POST.
+ */
+it('answers a stray POST /mcp with 404 and reports nothing on an instance without Passport keys', function (string $url): void {
+    instanceOperator();
+    config(['passport.private_key' => '', 'passport.public_key' => '']);
+    Exceptions::fake();
+
+    $this->postJson($url, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])->assertNotFound();
+
+    Exceptions::assertNothingReported();
+})->with(['unknown host' => 'https://nothing.test/mcp', 'brand-less localhost' => 'http://localhost/mcp']);
 
 it('serves no MCP endpoint at all while no host is set', function (): void {
     instanceOperator();

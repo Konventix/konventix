@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -226,7 +227,7 @@ it('keeps reporting the gauges after a RefreshBoard-style cache forget', functio
         ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
 });
 
-it('emits no slack or stalled series for an event whose board-tick has written no snapshot (#375)', function (): void {
+it('emits no slack series and a zero stalled row for an event whose board-tick has written no snapshot (#375)', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = competitionPublicEvent($brand->getKey());
@@ -240,12 +241,13 @@ it('emits no slack or stalled series for an event whose board-tick has written n
     competitionGeneratedStage($competition);
 
     // A cached board is not a snapshot: a scrape never builds a projection,
-    // so with no `competition:board-tick` yet there is no series at all.
+    // so with no `competition:board-tick` yet there is no slack series, and
+    // the stalled gauge answers the zero every brand gets.
     app(BoardCache::class)->remember($brand->getKey(), $eventId, 30);
 
     expect(competitionMetricsScrape($this))
         ->not->toContain('konventix_competition_slack_minutes{')
-        ->not->toContain('konventix_competition_stages_stalled{');
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
 
     // The positive half: the same event does emit both series once the tick
     // has run, so the absence above is the missing snapshot and nothing else.
@@ -253,6 +255,30 @@ it('emits no slack or stalled series for an event whose board-tick has written n
 
     expect(competitionMetricsScrape($this))
         ->toContain('konventix_competition_slack_minutes{brand="'.BrandSlugs::of($brand->getKey()).'",competition="'.$competition->slug.'"}')
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
+});
+
+/*
+ * Production, SX31: the tick stops writing once the event is over, the
+ * reading expires, and the registry kept the last count — the alert fired
+ * daily for weeks. The gauge has to say zero itself.
+ */
+it('reports a stalled count from the reading and zero again once the reading is gone', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $this->activateModule('competition', $brand);
+    $eventId = competitionPublicEvent($brand->getKey());
+    event(new EventStarted(eventId: $eventId, brandId: $brand->getKey(), startedAt: '2026-11-20T09:00:00+00:00'));
+
+    Cache::put(BoardCache::gaugeKey($eventId), ['brand_id' => $brand->getKey(), 'slack_minutes' => [], 'stalled_stages' => 2], 900);
+
+    expect(competitionMetricsScrape($this))
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 2')
+        ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($other->getKey()).'"} 0');
+
+    Cache::forget(BoardCache::gaugeKey($eventId));
+
+    expect(competitionMetricsScrape($this))
         ->toContain('konventix_competition_stages_stalled{brand="'.BrandSlugs::of($brand->getKey()).'"} 0');
 });
 
