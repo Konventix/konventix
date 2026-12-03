@@ -91,7 +91,9 @@
 #
 # The GitHub workflow that published a second, unverified image to
 # ghcr.io/konventix/konventix is gone (#255): it fired on exactly the refs this
-# pipeline guards, with none of the verification. Here the bar is
+# pipeline guards, with none of the verification. (The public mirror's
+# .github/workflows/release.yml builds a public image for a release tag only,
+# from a commit this pipeline has already passed; nothing here pulls it.) Here the bar is
 # `publish:image`: it needs the verify, analyse and test jobs, and it is the
 # only job that writes a tag anything can deploy. `build:image` runs beside
 # them instead of behind them (#261) — it builds and smoke-tests, and parks the

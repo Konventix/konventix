@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems do not belong here**; see SECURITY.md.
+        Before posting logs or screenshots, check that they contain no personal data of attendees,
+        no passwords, tokens or keys.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Steps, and whether it reproduces on the demo data (`konventix:seed --default` or `--showcase`).
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options:
+        - Public site (visitor or attendee)
+        - Admin console
+        - Entrance or check-in devices
+        - Token API (/v1) or MCP server
+        - Mail and notifications
+        - Installation, image or upgrade
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Konventix version
+      description: The image tag or the commit you run.
+      placeholder: 0.45.24
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Application log lines or browser console output around the time, if you have them.
+      render: text
