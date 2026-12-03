@@ -17,6 +17,21 @@ use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Data\ActiveEventData;
 
+/*
+ * These cases plan a programme for 2026-11-20 to 2026-11-22. The builder adds
+ * a "now" row on the day itself, so on those three days two of them failed on
+ * an extra row with the wall clock's time (develop pipeline 4799, 00:04 UTC on
+ * the 20th). Every case runs a fortnight before; the one that asks for "now"
+ * sets its own instant and puts this one back.
+ */
+beforeEach(function (): void {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-06T10:00:00Z'));
+});
+
+afterEach(function (): void {
+    CarbonImmutable::setTestNow();
+});
+
 /**
  * Selected competitions in the programme and on the "Jetzt / Gleich" card
  * (timetable design §4.5, §5, §6, D-AGD-03): an open-ended block at its

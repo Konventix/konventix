@@ -338,6 +338,14 @@ variables:
   # php8.5.13: the security release of 2026-11-19 (CVE-2026-129474).
   TOOLCHAIN_TAG: php8.5.13-own-node22-exif
 
+  # The PHP base every image of this pipeline is built from: our own build
+  # (konventix/php-base), pinned by tag and digest, in the registry this
+  # pipeline already logs in to. The Dockerfile's own default is the public
+  # dunglas image, for a build outside this pipeline; each `docker buildx
+  # build` here overrides it with `--build-arg PHP_IMAGE`. A PHP bump is tag
+  # and digest here, from the PUBLISHED line of the php-base pipeline.
+  PHP_IMAGE: $CI_REGISTRY/konventix/php-base:8.5.13-frankenphp1.13.1-bookworm@sha256:066c7a4c7a5006566b06d6f5edf48a62b80c8ca0d263472debd6a04d1e91c3d5
+
   # ADR-0049 §1: immutable tags only. A moving `main` tag would make "which
   # image is running" unanswerable — a push to main is found by its sha.
   IMAGE_SHA_TAG: sha-$CI_COMMIT_SHORT_SHA
@@ -516,6 +524,7 @@ prepare:toolchain:
         exit 0
       fi
       docker buildx build --target toolchain \
+        --build-arg "PHP_IMAGE=$PHP_IMAGE" \
         --cache-from "type=registry,ref=$TOOLCHAIN_IMAGE:cache" \
         --cache-to "type=registry,ref=$TOOLCHAIN_IMAGE:cache,mode=max" \
         --tag "$TOOLCHAIN_IMAGE:$TOOLCHAIN_TAG" \
@@ -1581,6 +1590,7 @@ build:image:
       docker buildx build \
         --load \
         --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
+        --build-arg "PHP_IMAGE=$PHP_IMAGE" \
         --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
         --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
         --build-arg "APP_COMMIT=$CI_COMMIT_SHA" \
@@ -1769,6 +1779,7 @@ build:image:hotfix:
       docker buildx build \
         --load \
         --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
+        --build-arg "PHP_IMAGE=$PHP_IMAGE" \
         --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
         --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
         --build-arg "APP_COMMIT=$CI_COMMIT_SHA" \
