@@ -40,7 +40,9 @@ Each module has a short introduction for organisers:
 
 PHP 8.5, Laravel 13, Inertia 3, Vue 3, TypeScript, Tailwind CSS 4 · PostgreSQL, Redis
 (Valkey in production) · Octane on FrankenPHP, Horizon, Reverb · Pest, PHPStan, Pint,
-Vitest, ESLint, Prettier. It ships as one container image, deployed with a Helm chart. The
+Vitest, ESLint, Prettier. It ships as one container image, deployed with a Helm chart. Every
+[release](https://github.com/Konventix/konventix/releases) publishes the image as
+`ghcr.io/konventix/konventix:X.Y.Z`; `docker build .` gives you the same from a checkout. The
 chart lives in a repository of its own that is not public yet; what it has to provide is in
 [docs/helm-chart-requirements.md](docs/helm-chart-requirements.md).
 

@@ -1,0 +1,202 @@
+# Publishes a release: the container image on GHCR, then the GitHub Release.
+#
+#   tag vX.Y.Z[-pre]   ghcr.io/konventix/konventix:X.Y.Z[-pre], and :latest when the tag is the
+#                      highest final version; then the GitHub Release that names the image
+#   workflow_dispatch  the same for an existing tag (input `tag`), for a release that was tagged
+#                      before this workflow existed or whose run has to be repeated
+#
+# Release tags only, on purpose. A tag names a commit that has already passed the canonical
+# pipeline (.gitlab-ci.yml) on main, so nothing unverified is published here; a push to main or a
+# pull request publishes nothing (#255). The image is built from the tagged source with the
+# Dockerfile's public default base (PHP_IMAGE), so it is a separate build from the one the
+# canonical pipeline publishes to its own registry, and it is smoke-tested here before it is
+# pushed. linux/amd64 only.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish, for example v0.45.24
+        required: true
+        type: string
+
+# No default token rights; every job lists what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/konventix/konventix
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push the image
+      id-token: write # sign the provenance attestation (Sigstore)
+      attestations: write # store the provenance attestation
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      digest: ${{ steps.push.outputs.digest }}
+      latest: ${{ steps.version.outputs.latest }}
+    steps:
+      - name: Tag must be a semantic version
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -eu
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          [[ "$TAG" =~ $semver ]] || { echo "::error::tag $TAG is not vMAJOR.MINOR.PATCH[-prerelease]"; exit 1; }
+          # :latest follows the highest final version, so publishing an older tag afterwards
+          # (a patch of an earlier line, a repeated run) never moves it backwards.
+          highest=$(git ls-remote --tags --refs "$REPO_URL" 'v*' | sed 's#.*refs/tags/##' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          latest=false
+          [ "$TAG" = "$highest" ] && latest=true
+          {
+            echo "tag=$TAG"
+            echo "version=${TAG#v}"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.version.outputs.tag }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -eu
+          commit=$(git rev-parse HEAD)
+          docker buildx build \
+            --load \
+            --platform linux/amd64 \
+            --provenance=false --sbom=false \
+            --tag "$IMAGE:$VERSION" \
+            --build-arg "APP_VERSION=$VERSION" \
+            --build-arg "SENTRY_RELEASE=$VERSION" \
+            --build-arg "APP_COMMIT=$commit" \
+            --build-arg "APP_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --label "org.opencontainers.image.title=konventix" \
+            --label "org.opencontainers.image.description=Konventix, self-hostable event management" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-or-later" \
+            --label "org.opencontainers.image.source=$REPO_URL" \
+            --label "org.opencontainers.image.url=$REPO_URL" \
+            .
+
+      # The same proof the canonical pipeline asks of its image: the web role starts and answers
+      # /up. As written /up reaches neither Postgres nor Redis, so none runs beside it, and the
+      # container gets no network (every check goes through `docker exec`). The REVERB_* variables
+      # are present and empty on purpose: routes/channels.php builds the Pusher client at boot.
+      - name: Smoke test
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          docker run -d --name smoke --network none \
+            -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
+            -e APP_ENV=production -e APP_DEBUG=false \
+            -e DB_HOST=postgres -e DB_DATABASE=konventix \
+            -e DB_USERNAME=konventix -e DB_PASSWORD=password \
+            -e REDIS_HOST=redis -e SESSION_DRIVER=redis \
+            -e CACHE_STORE=redis -e QUEUE_CONNECTION=redis \
+            -e REVERB_APP_ID= -e REVERB_APP_KEY= -e REVERB_APP_SECRET= \
+            -e INERTIA_SSR_ENABLED=false -e AUTO_MIGRATE=false -e LOG_CHANNEL=stderr \
+            "$IMAGE:$VERSION"
+          ok=
+          for _ in $(seq 1 20); do
+            if docker exec smoke curl -sf http://localhost:8000/up > /dev/null; then ok=1; break; fi
+            sleep 3
+          done
+          docker logs smoke 2>&1 | tail -n 40
+          baked=$(docker exec smoke printenv APP_VERSION || true)
+          docker rm -f smoke > /dev/null
+          [ "$ok" = "1" ] || { echo "::error::the image did not answer /up within a minute"; exit 1; }
+          [ "$baked" = "$VERSION" ] || { echo "::error::APP_VERSION in the image is '$baked', not $VERSION"; exit 1; }
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        id: push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          LATEST: ${{ steps.version.outputs.latest }}
+        run: |
+          set -eu
+          docker push "$IMAGE:$VERSION"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "$digest" | grep -qE '^sha256:[a-f0-9]{64}$'
+          if [ "$LATEST" = "true" ]; then
+            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$digest"
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # GitHub artifact attestation instead of BuildKit's attestation manifests, which show up as
+      # an "unknown/unknown" platform in the package view.
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    # Created last: a release anyone can see always has its image. A prerelease tag (vX.Y.Z-rc.N)
+    # becomes a pre-release; an older tag published afterwards does not become "latest".
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+    steps:
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.image.outputs.tag }}
+          VERSION: ${{ needs.image.outputs.version }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          LATEST: ${{ needs.image.outputs.latest }}
+        run: |
+          set -eu
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::notice::release $TAG exists already, left as it is"
+            exit 0
+          fi
+          {
+            echo "## Container image"
+            echo
+            echo '```'
+            echo "$IMAGE:$VERSION@$DIGEST"
+            echo '```'
+            echo
+            echo "One image for every role (web, Horizon, scheduler, Reverb, migrations); a deployment"
+            echo "chooses the role by its command. What a deployment has to provide is in"
+            echo "[docs/helm-chart-requirements.md](https://github.com/$GH_REPO/blob/$TAG/docs/helm-chart-requirements.md),"
+            echo "operations and upgrades in [docs/operations.md](https://github.com/$GH_REPO/blob/$TAG/docs/operations.md)."
+            echo
+            echo "Issue numbers in commit messages (\`Refs #123\`) name the maintainer's own tracker, not"
+            echo "issues of this repository."
+          } > notes.md
+          flags="--latest=$LATEST"
+          case "$VERSION" in *-*) flags="--prerelease --latest=false" ;; esac
+          # shellcheck disable=SC2086 # $flags is a list of flags
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md --generate-notes $flags

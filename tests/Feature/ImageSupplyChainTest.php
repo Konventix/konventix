@@ -50,16 +50,21 @@ it('pins the frankenphp base image to an exact release and digest', function ():
 });
 
 /**
- * The chart pulls `registry.example.org/konventix/konventix`; nothing consumes the
- * GHCR copy. A second publishing path that no consumer needs is a second
- * publishing path that only an attacker needs.
+ * The chart pulls `registry.example.org/konventix/konventix`, and that image
+ * comes from the GitLab pipeline alone. Since 2026-12-03 the public mirror
+ * publishes a second, public image to `ghcr.io/konventix/konventix` for people
+ * who run Konventix themselves (operator decision of that day, .ai/rules/ci.md).
+ * What #255 closed stays closed: the path that published from `main` and from
+ * pull requests with none of the verification. One workflow may name GHCR, and
+ * it runs for a release tag or by hand for an existing tag, never for a branch
+ * or a pull request, and it builds the tag it names.
  */
-it('publishes the image from no workflow but the gitlab pipeline', function (): void {
+it('publishes the public image from the release workflow alone', function (): void {
     $workflows = glob(base_path('.github/workflows/*.yml')) ?: [];
 
     expect($workflows)->not->toBeEmpty();
 
-    $offenders = array_values(array_map(
+    $publishers = array_values(array_map(
         'basename',
         array_filter(
             $workflows,
@@ -68,7 +73,27 @@ it('publishes the image from no workflow but the gitlab pipeline', function (): 
     ));
 
     // Named rather than asserted one file at a time, so the failure says which.
-    expect($offenders)->toBe([]);
+    expect($publishers)->toBe(['release.yml']);
+});
+
+it('runs the release workflow for release tags only', function (): void {
+    $workflow = (string) file_get_contents(base_path('.github/workflows/release.yml'));
+
+    expect(preg_match('/^on:\n((?:[ ]+.*\n|\n)+)/m', $workflow, $matches))->toBe(1);
+
+    $triggers = $matches[1] ?? '';
+
+    expect($triggers)->toContain("tags: ['v*']")
+        ->and($triggers)->toContain('workflow_dispatch:')
+        ->and($triggers)->not->toContain('branches')
+        ->and($triggers)->not->toContain('pull_request')
+        ->and($triggers)->not->toContain('schedule')
+        // No job inherits a token right it did not ask for.
+        ->and($workflow)->toMatch('/^permissions: \{\}$/m')
+        // The image is built from the tag, whichever ref started the run.
+        ->and($workflow)->toContain('ref: refs/tags/${{ steps.version.outputs.tag }}')
+        // Every action is pinned to a commit, as in tests.yml.
+        ->and(preg_match_all('/uses: \S+@(?![0-9a-f]{40}\b)/', $workflow))->toBe(0);
 });
 
 /**

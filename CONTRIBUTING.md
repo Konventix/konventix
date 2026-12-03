@@ -12,6 +12,7 @@ Thanks for your interest. Bug reports, questions, documentation fixes and code a
   through the mirror. Your pull request is then closed with a link to the commit instead of being
   merged on GitHub.
 - **Security problems:** never in a public issue, see [SECURITY.md](SECURITY.md).
+- **Conduct:** everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Contributor License Agreement
 
