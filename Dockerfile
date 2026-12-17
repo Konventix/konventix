@@ -28,7 +28,9 @@
 # release, so that `docker build .` works without access to our registry. The
 # pipeline does not build from it: .gitlab-ci.yml passes our own base as
 # `--build-arg PHP_IMAGE`, pinned there by tag and digest. Bump both together.
-ARG PHP_IMAGE=dunglas/frankenphp:1.14.0-php8.5.13-bookworm@sha256:584ba154d93a5fa5d4e24fdd5ded41cfe2f103d577802787fb71c197d582851d
+# 2026-12-17: FrankenPHP 1.14.1, the security release of 12-03 (after 1.13.4
+# and 1.13.5); still PHP 8.5.13 until upstream publishes the next one.
+ARG PHP_IMAGE=dunglas/frankenphp:1.14.1-php8.5.13-bookworm@sha256:6de8aba6522e0847b195b2501607a4f886d7a4b38cc1594f69330505b5990a4a
 
 # Node for the Vite build, taken from the official image and pinned to a
 # digest (#255). It used to be `curl -fsSL https://deb.nodesource.com/... |
