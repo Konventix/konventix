@@ -338,7 +338,8 @@ variables:
   # run the patched PHP at once, not after the next push to main. -own: the
   # same PHP from our own base image (konventix/php-base, 2026-11-19).
   # php8.5.13: the security release of 2026-11-19 (CVE-2026-129474).
-  TOOLCHAIN_TAG: php8.5.13-own-node22-exif
+  # php8.5.14: the release of 2026-12-17 (CVE-2026-150690, CVE-2024-8928 and 13 more), with FrankenPHP 1.14.1 in the same base
+  TOOLCHAIN_TAG: php8.5.14-own-node22-exif
 
   # The PHP base every image of this pipeline is built from: our own build
   # (konventix/php-base), pinned by tag and digest, in the registry this
@@ -346,7 +347,7 @@ variables:
   # dunglas image, for a build outside this pipeline; each `docker buildx
   # build` here overrides it with `--build-arg PHP_IMAGE`. A PHP bump is tag
   # and digest here, from the PUBLISHED line of the php-base pipeline.
-  PHP_IMAGE: $CI_REGISTRY/konventix/php-base:8.5.13-frankenphp1.13.1-bookworm@sha256:066c7a4c7a5006566b06d6f5edf48a62b80c8ca0d263472debd6a04d1e91c3d5
+  PHP_IMAGE: $CI_REGISTRY/konventix/php-base:8.5.14-frankenphp1.14.1-bookworm@sha256:df1e93431e1f2adcded70f0b966e86d2246b832e5928d09c84d2551406f0015c
 
   # ADR-0049 §1: immutable tags only. A moving `main` tag would make "which
   # image is running" unanswerable — a push to main is found by its sha.
